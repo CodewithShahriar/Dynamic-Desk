@@ -12,12 +12,20 @@ import {
   StickyNote,
   Search,
   LogOut,
+  Layers,
+  Settings,
   Menu,
   X,
+  Upload,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { CommandPalette } from "@/components/CommandPalette";
+import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -28,6 +36,20 @@ const NAV_ITEMS = [
   { href: "/notes", label: "Notes", icon: StickyNote },
 ];
 
+interface BrandingSettings {
+  title: string;
+  subtitle: string;
+  iconUrl: string;
+}
+
+const DEFAULT_BRANDING: BrandingSettings = {
+  title: "Dynamic Desk",
+  subtitle: "Dynamic BPO Ops",
+  iconUrl: "",
+};
+
+const STORAGE_KEY = "dynamic_desk_branding";
+
 export function AppShell({
   children,
   userEmail,
@@ -37,8 +59,51 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { toast } = useToast();
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+
+  const [branding, setBranding] = React.useState<BrandingSettings>(DEFAULT_BRANDING);
+  const [draftTitle, setDraftTitle] = React.useState(DEFAULT_BRANDING.title);
+  const [draftSubtitle, setDraftSubtitle] = React.useState(DEFAULT_BRANDING.subtitle);
+  const [draftIconUrl, setDraftIconUrl] = React.useState(DEFAULT_BRANDING.iconUrl);
+  const iconFileRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<BrandingSettings>;
+        const loaded: BrandingSettings = {
+          title: parsed.title || DEFAULT_BRANDING.title,
+          subtitle: parsed.subtitle || DEFAULT_BRANDING.subtitle,
+          iconUrl: parsed.iconUrl || "",
+        };
+        setBranding(loaded);
+        setDraftTitle(loaded.title);
+        setDraftSubtitle(loaded.subtitle);
+        setDraftIconUrl(loaded.iconUrl);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (branding.title) {
+      document.title = `${branding.title} | ${branding.subtitle || "Workspace"}`;
+    }
+    if (branding.iconUrl) {
+      let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+      if (!link) {
+        link = document.createElement("link");
+        link.rel = "icon";
+        document.head.appendChild(link);
+      }
+      link.href = branding.iconUrl;
+    }
+  }, [branding]);
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -58,19 +123,82 @@ export function AppShell({
     router.refresh();
   };
 
+  const handleIconUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setDraftIconUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveBranding = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next: BrandingSettings = {
+      title: draftTitle.trim() || DEFAULT_BRANDING.title,
+      subtitle: draftSubtitle.trim() || DEFAULT_BRANDING.subtitle,
+      iconUrl: draftIconUrl.trim(),
+    };
+    setBranding(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+    setSettingsOpen(false);
+    toast({ title: "Workspace branding updated", type: "success" });
+  };
+
+  const handleResetBranding = () => {
+    setBranding(DEFAULT_BRANDING);
+    setDraftTitle(DEFAULT_BRANDING.title);
+    setDraftSubtitle(DEFAULT_BRANDING.subtitle);
+    setDraftIconUrl("");
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    setSettingsOpen(false);
+    toast({ title: "Restored default icon & title", type: "info" });
+  };
+
+  const renderBrandIcon = (sizeClass = "h-9 w-9", iconClass = "h-5 w-5") => {
+    if (branding.iconUrl) {
+      return (
+        <img
+          src={branding.iconUrl}
+          alt={branding.title}
+          className={cn(sizeClass, "rounded-xl object-cover shrink-0")}
+        />
+      );
+    }
+    return (
+      <div
+        className={cn(
+          sizeClass,
+          "flex items-center justify-center rounded-xl bg-yellow-400/15 border border-yellow-400/30 text-yellow-400 shrink-0"
+        )}
+      >
+        <Layers className={iconClass} />
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 md:left-0 border-r border-zinc-800/80 bg-zinc-950/95 z-30">
         <div className="flex h-16 items-center gap-3 px-5 border-b border-zinc-800/80">
-          <img
-            src="/logo.png"
-            alt="Dynamic Desk"
-            className="h-9 w-9 rounded-full object-cover shrink-0 shadow-sm"
-          />
-          <div>
-            <p className="text-sm font-semibold tracking-tight text-zinc-100">Dynamic Desk</p>
-            <p className="text-[11px] text-zinc-500">Dynamic BPO Ops</p>
+          {renderBrandIcon("h-9 w-9", "h-5 w-5")}
+          <div className="min-w-0">
+            <p className="text-sm font-semibold tracking-tight text-zinc-100 truncate">
+              {branding.title}
+            </p>
+            <p className="text-[11px] text-zinc-500 truncate">{branding.subtitle}</p>
           </div>
         </div>
 
@@ -112,7 +240,21 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="border-t border-zinc-800/80 p-3">
+        <div className="border-t border-zinc-800/80 p-3 space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              setDraftTitle(branding.title);
+              setDraftSubtitle(branding.subtitle);
+              setDraftIconUrl(branding.iconUrl);
+              setSettingsOpen(true);
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100 transition-colors cursor-pointer"
+          >
+            <Settings className="h-4 w-4 text-zinc-500" />
+            Workspace Settings
+          </button>
+
           <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/60 px-3 py-2.5 border border-zinc-800/60">
             <div className="min-w-0">
               <p className="text-xs font-medium text-zinc-200 truncate">
@@ -136,13 +278,9 @@ export function AppShell({
       <div className="flex-1 md:pl-64 flex flex-col min-h-screen min-w-0">
         {/* Sticky Top Header (Mobile + Desktop) */}
         <header className="sticky top-0 z-20 flex h-14 md:h-16 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-4 md:px-6">
-          <div className="flex items-center gap-2.5 md:hidden">
-            <img
-              src="/logo.png"
-              alt="Dynamic Desk"
-              className="h-8 w-8 rounded-full object-cover shrink-0"
-            />
-            <span className="text-sm font-semibold text-zinc-100">Dynamic Desk</span>
+          <div className="flex items-center gap-2.5 md:hidden min-w-0">
+            {renderBrandIcon("h-8 w-8", "h-4 w-4")}
+            <span className="text-sm font-semibold text-zinc-100 truncate">{branding.title}</span>
           </div>
 
           <div className="hidden md:flex items-center text-xs text-zinc-400">
@@ -196,6 +334,20 @@ export function AppShell({
             })}
             <button
               type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setDraftTitle(branding.title);
+                setDraftSubtitle(branding.subtitle);
+                setDraftIconUrl(branding.iconUrl);
+                setSettingsOpen(true);
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-900 cursor-pointer"
+            >
+              <Settings className="h-4 w-4" />
+              Workspace Settings
+            </button>
+            <button
+              type="button"
               onClick={handleSignOut}
               className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-400 hover:bg-zinc-900 cursor-pointer"
             >
@@ -231,6 +383,86 @@ export function AppShell({
           );
         })}
       </nav>
+
+      {/* Workspace Branding Settings Modal */}
+      <Modal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        title="Workspace Settings"
+        description="Customize your workspace title, subtitle, and sidebar/tab icon."
+      >
+        <form onSubmit={handleSaveBranding} className="space-y-4">
+          <div>
+            <Label>Workspace Title</Label>
+            <Input
+              required
+              placeholder="Dynamic Desk"
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <Label>Subtitle</Label>
+            <Input
+              placeholder="Dynamic BPO Ops"
+              value={draftSubtitle}
+              onChange={(e) => setDraftSubtitle(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <Label>Custom Icon (Upload Image or Paste URL)</Label>
+            <div className="flex items-center gap-3">
+              {draftIconUrl ? (
+                <img
+                  src={draftIconUrl}
+                  alt="Preview"
+                  className="h-11 w-11 rounded-xl object-cover border border-zinc-700 shrink-0"
+                />
+              ) : (
+                <div className="h-11 w-11 flex items-center justify-center rounded-xl bg-yellow-400/15 border border-yellow-400/30 text-yellow-400 shrink-0">
+                  <Layers className="h-5 w-5" />
+                </div>
+              )}
+              <Input
+                placeholder="https://... or upload an image"
+                value={draftIconUrl}
+                onChange={(e) => setDraftIconUrl(e.target.value)}
+              />
+              <input
+                ref={iconFileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleIconUpload}
+                className="hidden"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => iconFileRef.current?.click()}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <Button type="button" variant="ghost" size="sm" onClick={handleResetBranding}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Default
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="ghost" onClick={() => setSettingsOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Settings</Button>
+            </div>
+          </div>
+        </form>
+      </Modal>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
     </div>

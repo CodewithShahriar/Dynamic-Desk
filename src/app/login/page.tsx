@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { Lock, Mail, ArrowRight, Loader2 } from "lucide-react";
+import { Layers, Lock, Mail, ArrowRight, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -58,11 +58,9 @@ export default function LoginPage() {
 
       <div className="w-full max-w-md relative z-10">
         <div className="mb-8 text-center">
-          <img
-            src="/logo.png"
-            alt="Dynamic Desk"
-            className="mx-auto mb-4 h-14 w-14 rounded-full object-cover shadow-lg shadow-yellow-950/40"
-          />
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-yellow-400/15 border border-yellow-400/30 text-yellow-400 shadow-lg shadow-yellow-950/30">
+            <Layers className="h-6 w-6" />
+          </div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Dynamic Desk</h1>
           <p className="mt-1.5 text-sm text-zinc-400">
             Dynamic BPO Workspace — Cold Email &amp; Social Ops

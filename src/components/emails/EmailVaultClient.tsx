@@ -635,21 +635,26 @@ export function EmailVaultClient({
         const passVal = r.password || r.pass || r.pw || "";
         const appPassVal = r.app_password || r.app_pass || r.app_pw || r.app || "";
 
+        const rawFwd = (r.master_forwarded || "").trim().toLowerCase();
+        const masterForwarded =
+          rawFwd === "" ? true : ["yes", "true", "1"].includes(rawFwd);
+        const warmupStage = (["New", "Warming", "Ready", "Quarantine"].includes(r.warmup_stage)
+          ? r.warmup_stage
+          : "Ready") as WarmupStage;
+
         return {
           name: nameVal || (emailVal ? emailVal.split("@")[0] : ""),
           email_address: emailVal,
           password: passVal,
           app_password: appPassVal,
           batch_id: selectedBatchId !== "all" ? selectedBatchId : null,
-          master_forwarded: ["yes", "true", "1"].includes((r.master_forwarded || "").toLowerCase()),
-          warmup_stage: (["New", "Warming", "Ready", "Quarantine"].includes(r.warmup_stage)
-            ? r.warmup_stage
-            : "New") as WarmupStage,
+          master_forwarded: masterForwarded,
+          warmup_stage: warmupStage,
           health_status: (["Active", "Bounced", "Disabled"].includes(r.health_status)
             ? r.health_status
             : "Active") as HealthStatus,
           account_created_date: r.account_created_date || getTodayISO(),
-          daily_cap: r.daily_cap ? Number(r.daily_cap) : 5,
+          daily_cap: r.daily_cap ? Number(r.daily_cap) : warmupStage === "Ready" ? 25 : 5,
           notes: r.notes || "",
         };
       })
