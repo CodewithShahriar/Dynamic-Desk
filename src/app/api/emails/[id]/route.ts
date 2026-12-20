@@ -54,10 +54,25 @@ export async function PATCH(
     updates.bounce_count = current.bounce_count + 1;
   } else if (body.action === "disable") {
     updates.health_status = "Disabled";
+    updates.batch_id = null;
   } else if (body.action === "reactivate") {
     updates.health_status = "Active";
     if (current.warmup_stage === "Quarantine") {
       updates.warmup_stage = "Warming";
+    }
+    if (!current.batch_id) {
+      const [batchesRes, accRes] = await Promise.all([
+        supabase.from("email_batches").select("id, batch_number").order("batch_number", { ascending: true }),
+        supabase.from("email_accounts").select("batch_id").neq("health_status", "Disabled"),
+      ]);
+      const counts = new Map<string, number>();
+      for (const a of accRes.data ?? []) {
+        if (a.batch_id) counts.set(a.batch_id, (counts.get(a.batch_id) || 0) + 1);
+      }
+      const openBatch = (batchesRes.data ?? []).find((b) => (counts.get(b.id) || 0) < 10);
+      if (openBatch) {
+        updates.batch_id = openBatch.id;
+      }
     }
   } else {
     if (body.name !== undefined) updates.name = String(body.name).trim();

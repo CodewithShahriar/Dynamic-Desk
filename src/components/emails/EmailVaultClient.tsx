@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   Flame,
   CheckCircle2,
+  GripVertical,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -76,6 +77,8 @@ export function EmailVaultClient({
   const [batchModalOpen, setBatchModalOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [batchBusyId, setBatchBusyId] = React.useState<string | null>(null);
+  const [draggingId, setDraggingId] = React.useState<string | null>(null);
+  const [dragOverBatchId, setDragOverBatchId] = React.useState<string | null>(null);
 
   // Account Form state
   const [formName, setFormName] = React.useState("");
@@ -489,6 +492,45 @@ export function EmailVaultClient({
     });
   }, [accounts, selectedBatchId, healthFilter, search]);
 
+  const handleMoveToBatch = async (accountId: string, targetBatchId: string) => {
+    const acc = accounts.find((a) => a.id === accountId);
+    if (!acc) return;
+
+    if (targetBatchId === "__disabled__") {
+      if (acc.health_status === "Disabled") return;
+      await handleRowAction(acc, "disable");
+      return;
+    }
+
+    const nextBatchId = targetBatchId === "__unassigned__" ? null : targetBatchId;
+    if (acc.batch_id === nextBatchId && acc.health_status !== "Disabled") return;
+
+    const payload: Record<string, unknown> = { batch_id: nextBatchId };
+    if (acc.health_status === "Disabled") {
+      payload.health_status = "Active";
+    }
+
+    const res = await fetch(`/api/emails/${accountId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      const updated = (await res.json()) as EmailAccountView;
+      setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      const targetName =
+        nextBatchId ? batchMap.get(nextBatchId)?.name || "Batch" : "Unassigned";
+      toast({
+        title: `Moved to ${targetName}`,
+        description: updated.email_address,
+        type: "success",
+      });
+    } else {
+      toast({ title: "Could not move email", type: "error" });
+    }
+  };
+
   const groupedBatches = React.useMemo(() => {
     const groups: Array<{
       id: string;
@@ -500,8 +542,14 @@ export function EmailVaultClient({
       dailyCap: number;
     }> = [];
 
+    const disabledItems: EmailAccountView[] = [];
     const byBatch = new Map<string, EmailAccountView[]>();
+
     for (const acc of filteredAccounts) {
+      if (acc.health_status === "Disabled") {
+        disabledItems.push(acc);
+        continue;
+      }
       const key = acc.batch_id || "__unassigned__";
       const list = byBatch.get(key) || [];
       list.push(acc);
@@ -509,8 +557,9 @@ export function EmailVaultClient({
     }
 
     for (const b of batches) {
-      const items = byBatch.get(b.id);
-      if (items && items.length > 0) {
+      const items = byBatch.get(b.id) || [];
+      const showEmptyForDrop = Boolean(draggingId) && selectedBatchId === "all";
+      if (items.length > 0 || showEmptyForDrop) {
         const sentToday = items.reduce((s, a) => s + a.sent_today, 0);
         const dailyCap = items
           .filter((a) => a.health_status === "Active")
@@ -537,15 +586,27 @@ export function EmailVaultClient({
         id: "__unassigned__",
         name: "Unassigned",
         color: "#71717a",
-        batchNumber: 9999,
+        batchNumber: 9998,
         items: unassigned,
         sentToday,
         dailyCap,
       });
     }
 
+    if (disabledItems.length > 0 || Boolean(draggingId)) {
+      groups.push({
+        id: "__disabled__",
+        name: "Disabled / Locked",
+        color: "#f43f5e",
+        batchNumber: 9999,
+        items: disabledItems,
+        sentToday: 0,
+        dailyCap: 0,
+      });
+    }
+
     return groups;
-  }, [filteredAccounts, batches]);
+  }, [filteredAccounts, batches, draggingId, selectedBatchId]);
 
   const totalSentToday = filteredAccounts.reduce((s, a) => s + a.sent_today, 0);
   const totalDailyCap = filteredAccounts
@@ -690,7 +751,30 @@ export function EmailVaultClient({
             return (
               <div
                 key={group.id}
-                className="rounded-2xl border border-zinc-800/80 overflow-hidden bg-zinc-900/40"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverBatchId !== group.id) {
+                    setDragOverBatchId(group.id);
+                  }
+                }}
+                onDragLeave={() => {
+                  if (dragOverBatchId === group.id) {
+                    setDragOverBatchId(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const droppedId = e.dataTransfer.getData("text/plain") || draggingId;
+                  setDragOverBatchId(null);
+                  setDraggingId(null);
+                  if (droppedId) {
+                    handleMoveToBatch(droppedId, group.id);
+                  }
+                }}
+                className={cn(
+                  "rounded-2xl border border-zinc-800/80 overflow-hidden bg-zinc-900/40 transition-all",
+                  dragOverBatchId === group.id && "ring-2 ring-indigo-500/80 bg-indigo-950/20"
+                )}
                 style={{ borderLeftWidth: "4px", borderLeftColor: group.color }}
               >
                 {/* Batch Header with Daily Counter */}
@@ -736,7 +820,7 @@ export function EmailVaultClient({
                       </div>
                     </div>
 
-                    {group.id !== "__unassigned__" && (
+                    {group.id !== "__unassigned__" && group.id !== "__disabled__" && (
                       <div className="inline-flex items-center rounded-xl border border-zinc-700/80 bg-zinc-950/90 p-1 shadow-inner">
                         <button
                           type="button"
@@ -795,28 +879,48 @@ export function EmailVaultClient({
                         return (
                           <tr
                             key={acc.id}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("text/plain", acc.id);
+                              setDraggingId(acc.id);
+                            }}
+                            onDragEnd={() => {
+                              setDraggingId(null);
+                              setDragOverBatchId(null);
+                            }}
                             className={cn(
                               "transition-colors hover:bg-zinc-900/70",
                               doneForToday && "bg-emerald-950/20",
-                              isDisabled && "opacity-60 bg-zinc-950/60"
+                              isDisabled && "opacity-65 bg-zinc-950/60",
+                              draggingId === acc.id && "opacity-40"
                             )}
                           >
                             <td className="px-4 py-3">
-                              <div className="inline-flex items-center gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1">
-                                <span className="font-mono text-[13px] font-semibold text-indigo-200">
-                                  {acc.email_address}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyEmail(acc.email_address)}
-                                  title="Copy email"
-                                  className="text-indigo-300/70 hover:text-white cursor-pointer"
+                              <div className="flex items-start gap-2">
+                                <span
+                                  title="Drag to move to another batch"
+                                  className="mt-1.5 text-zinc-600 hover:text-zinc-300 cursor-grab active:cursor-grabbing shrink-0"
                                 >
-                                  <Copy className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                              <div className="mt-1 text-[11px] text-zinc-400 pl-0.5">
-                                {acc.name}
+                                  <GripVertical className="h-4 w-4" />
+                                </span>
+                                <div>
+                                  <div className="inline-flex items-center gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1">
+                                    <span className="font-mono text-[13px] font-semibold text-indigo-200">
+                                      {acc.email_address}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyEmail(acc.email_address)}
+                                      title="Copy email"
+                                      className="text-indigo-300/70 hover:text-white cursor-pointer"
+                                    >
+                                      <Copy className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                  <div className="mt-1 text-[11px] text-zinc-400 pl-0.5">
+                                    {acc.name}
+                                  </div>
+                                </div>
                               </div>
                             </td>
 
@@ -1036,10 +1140,20 @@ export function EmailVaultClient({
                     return (
                       <Card
                         key={acc.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/plain", acc.id);
+                          setDraggingId(acc.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingId(null);
+                          setDragOverBatchId(null);
+                        }}
                         className={cn(
                           "p-4 space-y-3 bg-zinc-950/70",
                           doneForToday && "border-emerald-500/40 bg-emerald-950/15",
-                          isDisabled && "opacity-65"
+                          isDisabled && "opacity-65",
+                          draggingId === acc.id && "opacity-40"
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
