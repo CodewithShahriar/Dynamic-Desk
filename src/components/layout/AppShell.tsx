@@ -343,18 +343,11 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex-1 md:pl-64 flex flex-col min-h-screen min-w-0">
-        {/* Sticky Top Header (Mobile + Desktop) */}
-        <header className="sticky top-0 z-20 flex h-14 md:h-16 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-4 md:px-6">
-          <div className="flex items-center gap-2.5 md:hidden min-w-0">
+        {/* Mobile-only Sticky Top Header */}
+        <header className="md:hidden sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-4">
+          <div className="flex items-center gap-2.5 min-w-0">
             {renderBrandIcon("h-8 w-8", "h-4 w-4")}
             <span className="text-sm font-semibold text-zinc-100 truncate">{branding.title}</span>
-          </div>
-
-          <div className="hidden md:flex items-center text-xs text-zinc-400">
-            <span className="font-medium text-zinc-200">
-              {NAV_ITEMS.find((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)))
-                ?.label ?? "Workspace"}
-            </span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -362,16 +355,15 @@ export function AppShell({
               type="button"
               onClick={() => setCmdOpen(true)}
               aria-label="Search workspace"
-              className="inline-flex h-10 md:h-9 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 text-xs text-zinc-400 hover:text-zinc-100 cursor-pointer"
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 text-xs text-zinc-400 hover:text-zinc-100 cursor-pointer"
             >
               <Search className="h-4 w-4" />
-              <span className="hidden sm:inline">Search</span>
             </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle menu"
-              className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-300 cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-300 cursor-pointer"
             >
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
