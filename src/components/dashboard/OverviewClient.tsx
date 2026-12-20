@@ -22,6 +22,8 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   Tooltip,
@@ -68,6 +70,27 @@ export interface OverviewData {
     isMandatory: boolean;
   }>;
   chartData: DailyChartPoint[];
+  dailyWorkData: Array<{
+    date: string;
+    label: string;
+    sent: number;
+    collected: number;
+    templates: number;
+  }>;
+  leadStats: {
+    total: number;
+    pending: number;
+    sent: number;
+    replied: number;
+    collectedToday: number;
+  };
+  templatesUsedToday: number;
+  warmupsToday: number;
+  monthlyResponseTrend: Array<{
+    date: string;
+    label: string;
+    responses: number;
+  }>;
   dueFollowUps: Array<{
     id: string;
     company_name: string;
@@ -303,78 +326,270 @@ export function OverviewClient({ data }: { data: OverviewData }) {
         </Link>
       </div>
 
-      {/* Chart + Lists */}
+      {/* Chart + Analytics Column + Right Lists */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Daily Quota Chart */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>7-Day Sending Velocity</CardTitle>
-              <CardDescription>Daily outreach volume vs. bounce events</CardDescription>
-            </div>
-            <Link href="/emails">
-              <Button size="sm" variant="ghost">
-                Email Vault
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data.chartData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="sentGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#facc15" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#facc15" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    stroke="#71717a"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="#71717a"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    allowDecimals={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#09090b",
-                      borderColor: "#27272a",
-                      borderRadius: "0.75rem",
-                      fontSize: "12px",
-                      color: "#f4f4f5",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="sent"
-                    name="Emails Sent"
-                    stroke="#facc15"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#sentGradient)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="bounced"
-                    name="Bounced"
-                    stroke="#f43f5e"
-                    strokeWidth={1.5}
-                    fillOpacity={0}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+        {/* Left 2-Column Analytics Stack */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* 1. 7-Day Sending Velocity */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>7-Day Sending Velocity</CardTitle>
+                <CardDescription>Daily outreach volume vs. bounce events</CardDescription>
+              </div>
+              <Link href="/emails">
+                <Button size="sm" variant="ghost">
+                  Email Vault
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </CardHeader>
+            <CardContent>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={data.chartData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="sentGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#facc15" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#facc15" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      stroke="#71717a"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      stroke="#71717a"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      allowDecimals={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#09090b",
+                        borderColor: "#27272a",
+                        borderRadius: "0.75rem",
+                        fontSize: "12px",
+                        color: "#f4f4f5",
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="sent"
+                      name="Emails Sent"
+                      stroke="#facc15"
+                      strokeWidth={2}
+                      fillOpacity={1}
+                      fill="url(#sentGradient)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="bounced"
+                      name="Bounced"
+                      stroke="#f43f5e"
+                      strokeWidth={1.5}
+                      fillOpacity={0}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 2. Email Collect + Monthly Response Charts */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <div>
+                  <CardTitle>Email Collect (7 Days)</CardTitle>
+                  <CardDescription>
+                    {data.leadStats.total} total · {data.leadStats.pending} pending ·{" "}
+                    {data.leadStats.replied} replied
+                  </CardDescription>
+                </div>
+                <Link href="/leads">
+                  <Button size="sm" variant="ghost">
+                    Leads
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </CardHeader>
+              <CardContent>
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={data.dailyWorkData}
+                      margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                      <XAxis
+                        dataKey="label"
+                        stroke="#71717a"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <YAxis
+                        stroke="#71717a"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        allowDecimals={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#09090b",
+                          borderColor: "#27272a",
+                          borderRadius: "0.75rem",
+                          fontSize: "12px",
+                          color: "#f4f4f5",
+                        }}
+                      />
+                      <Bar
+                        dataKey="collected"
+                        name="Emails Collected"
+                        fill="#10b981"
+                        radius={[6, 6, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <div>
+                  <CardTitle>Monthly Response Trend</CardTitle>
+                  <CardDescription>
+                    {data.monthlyResponseCount} responses/appts logged this month
+                  </CardDescription>
+                </div>
+                <Link href="/emails?filter=responses">
+                  <Button size="sm" variant="ghost">
+                    View
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </CardHeader>
+              <CardContent>
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={data.monthlyResponseTrend}
+                      margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                      <XAxis
+                        dataKey="label"
+                        stroke="#71717a"
+                        fontSize={10}
+                        tickLine={false}
+                        axisLine={false}
+                        interval={2}
+                      />
+                      <YAxis
+                        stroke="#71717a"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        allowDecimals={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#09090b",
+                          borderColor: "#27272a",
+                          borderRadius: "0.75rem",
+                          fontSize: "12px",
+                          color: "#f4f4f5",
+                        }}
+                      />
+                      <Bar
+                        dataKey="responses"
+                        name="Responses / Appts"
+                        fill="#38bdf8"
+                        radius={[6, 6, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* 3. Daily Work Activity Summary */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <div>
+                <CardTitle>Daily Work &amp; Productivity (7 Days)</CardTitle>
+                <CardDescription>
+                  Combined daily output: Emails Sent, Leads Collected &amp; Templates Used
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="purple">{data.sentToday} sent today</Badge>
+                <Badge variant="success">{data.leadStats.collectedToday} collected</Badge>
+                <Badge variant="info">{data.templatesUsedToday} tpl used</Badge>
+                {data.warmupsToday > 0 && (
+                  <Badge variant="warning">{data.warmupsToday} warm-ups</Badge>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="h-52 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={data.dailyWorkData}
+                    margin={{ top: 8, right: 12, left: -18, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      stroke="#71717a"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      stroke="#71717a"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      allowDecimals={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#09090b",
+                        borderColor: "#27272a",
+                        borderRadius: "0.75rem",
+                        fontSize: "12px",
+                        color: "#f4f4f5",
+                      }}
+                    />
+                    <Bar dataKey="sent" name="Emails Sent" fill="#facc15" radius={[4, 4, 0, 0]} />
+                    <Bar
+                      dataKey="collected"
+                      name="Leads Collected"
+                      fill="#10b981"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="templates"
+                      name="Templates Used"
+                      fill="#a855f7"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
 
         {/* Follow-ups & Monthly Responses */}
         <div className="space-y-6">

@@ -12,7 +12,7 @@ export default async function OverviewPage() {
   const sevenDaysAgo = addDaysISO(-6, today);
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [accountsRes, leadsRes, eventsRes, postsRes, logsRes, monthRespRes, batchesRes] = await Promise.all([
+  const [accountsRes, leadsRes, eventsRes, postsRes, logsRes, monthRespRes, batchesRes, allLeadsRes, tplLogsRes] = await Promise.all([
     supabase
       .from("email_accounts")
       .select("id, name, email_address, warmup_stage, health_status, daily_cap, sent_today, last_sent_date"),
@@ -51,6 +51,14 @@ export default async function OverviewPage() {
       .from("email_batches")
       .select("id, name, color, description, batch_number")
       .order("batch_number", { ascending: true }),
+    supabase
+      .from("leads")
+      .select("status, created_at"),
+    supabase
+      .from("template_usage_logs")
+      .select("used_date")
+      .gte("used_date", sevenDaysAgo)
+      .lte("used_date", today),
   ]);
 
   const accounts = accountsRes.data ?? [];
@@ -177,6 +185,54 @@ export default async function OverviewPage() {
   }
   batchFollowUps.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
+  // Email Collect & Daily Work 7-day analytics
+  const allLeads = allLeadsRes.data ?? [];
+  const leadsCollectedMap = new Map<string, number>();
+  const tplUsedMap = new Map<string, number>();
+  const warmupsToday = logs
+    .filter((l) => l.log_date === today && l.event_type === "warmup_updated" && (l.delta || 0) > 0)
+    .reduce((s, l) => s + (l.delta || 0), 0);
+
+  let leadPending = 0;
+  let leadSent = 0;
+  let leadReplied = 0;
+  for (const l of allLeads) {
+    if (l.status === "Pending") leadPending++;
+    else if (l.status === "Sent") leadSent++;
+    else if (l.status === "Replied") leadReplied++;
+    const dStr = l.created_at.slice(0, 10);
+    if (dStr >= sevenDaysAgo && dStr <= today) {
+      leadsCollectedMap.set(dStr, (leadsCollectedMap.get(dStr) || 0) + 1);
+    }
+  }
+
+  for (const t of tplLogsRes.data ?? []) {
+    tplUsedMap.set(t.used_date, (tplUsedMap.get(t.used_date) || 0) + 1);
+  }
+
+  const dailyWorkData = chartData.map((pt) => ({
+    date: pt.date,
+    label: pt.label,
+    sent: pt.sent,
+    collected: leadsCollectedMap.get(pt.date) || 0,
+    templates: tplUsedMap.get(pt.date) || 0,
+  }));
+
+  // Monthly Response trend (last 14 days / month-to-date)
+  const respDateMap = new Map<string, number>();
+  for (const r of monthRespLogs) {
+    respDateMap.set(r.log_date, (respDateMap.get(r.log_date) || 0) + 1);
+  }
+  const monthlyResponseTrend = Array.from({ length: 14 }, (_, idx) => {
+    const d = addDaysISO(idx - 13, today);
+    const dt = new Date(`${d}T00:00:00`);
+    return {
+      date: d,
+      label: dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      responses: respDateMap.get(d) || 0,
+    };
+  });
+
   const overviewData: OverviewData = {
     sentToday,
     totalCapacity,
@@ -191,6 +247,17 @@ export default async function OverviewPage() {
     monthlyResponsesByEmail,
     batchFollowUps,
     chartData,
+    dailyWorkData,
+    leadStats: {
+      total: allLeads.length,
+      pending: leadPending,
+      sent: leadSent,
+      replied: leadReplied,
+      collectedToday: leadsCollectedMap.get(today) || 0,
+    },
+    templatesUsedToday: tplUsedMap.get(today) || 0,
+    warmupsToday,
+    monthlyResponseTrend,
     dueFollowUps: leadsRes.data ?? [],
     upcomingSchedule,
   };
