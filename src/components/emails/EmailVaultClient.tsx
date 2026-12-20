@@ -931,7 +931,7 @@ export function EmailVaultClient({
                           >
                             1st Follow-up (Opt · {formatShortDate(fuState.fu1Date)}):{" "}
                             <strong className="uppercase">{cycle?.fu1_status}</strong>
-                            {fuState.fu1Due && (
+                            {cycle?.fu1_status === "pending" && (
                               <>
                                 <button
                                   type="button"
@@ -960,7 +960,7 @@ export function EmailVaultClient({
                           >
                             2nd Follow-up (Mandatory · {formatShortDate(fuState.fu2Date)}):{" "}
                             <strong className="uppercase">{cycle?.fu2_status}</strong>
-                            {fuState.fu2Due && (
+                            {cycle?.fu2_status === "pending" && (
                               <button
                                 type="button"
                                 onClick={() => handleBatchCycleAction(group.id, "complete_fu2")}
