@@ -18,21 +18,27 @@
   }
 }
 
-/* Custom sleek scrollbar */
+/* Custom comfortable scrollbar */
+* {
+  scrollbar-width: auto;
+  scrollbar-color: #52525b #111114;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 11px;
+  height: 11px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #111114;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(82, 82, 91, 0.5);
+  background: rgba(113, 113, 122, 0.55);
   border-radius: 9999px;
+  border: 2px solid #111114;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(113, 113, 122, 0.8);
+  background: rgba(250, 204, 21, 0.75);
 }
