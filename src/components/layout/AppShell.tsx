@@ -29,12 +29,12 @@ import { Input, Label } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/emails", label: "Email Vault", icon: Mail },
-  { href: "/leads", label: "Leads", icon: Users },
-  { href: "/templates", label: "Templates", icon: FileText },
-  { href: "/social", label: "Social", icon: CalendarDays },
-  { href: "/notes", label: "Notes", icon: StickyNote },
+  { href: "/", label: "Overview", icon: LayoutDashboard, color: "text-yellow-400" },
+  { href: "/emails", label: "Email Vault", icon: Mail, color: "text-amber-400" },
+  { href: "/leads", label: "Leads", icon: Users, color: "text-emerald-400" },
+  { href: "/templates", label: "Templates", icon: FileText, color: "text-sky-400" },
+  { href: "/social", label: "Social", icon: CalendarDays, color: "text-pink-400" },
+  { href: "/notes", label: "Notes", icon: StickyNote, color: "text-violet-400" },
 ];
 
 interface BrandingSettings {
@@ -232,34 +232,42 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 md:left-0 border-r border-zinc-800/80 bg-zinc-950/95 z-30">
-        <div className="flex h-16 items-center gap-3 px-5 border-b border-zinc-800/80">
-          {renderBrandIcon("h-9 w-9", "h-5 w-5")}
+      <aside className="hidden md:flex md:w-72 md:flex-col md:fixed md:inset-y-0 md:left-0 border-r border-zinc-800/90 bg-gradient-to-b from-zinc-950 via-zinc-950 to-zinc-900/95 z-30 shadow-xl shadow-black/40">
+        <div className="flex h-16 items-center gap-3.5 px-5 border-b border-zinc-800/80 bg-gradient-to-r from-yellow-400/10 via-transparent to-transparent">
+          {renderBrandIcon("h-10 w-10", "h-5 w-5")}
           <div className="min-w-0">
-            <p className="text-sm font-semibold tracking-tight text-zinc-100 truncate">
+            <p className="text-sm font-bold tracking-tight text-zinc-100 truncate">
               {branding.title}
             </p>
-            <p className="text-[11px] text-zinc-500 truncate">{branding.subtitle}</p>
+            <p className="text-[11px] font-medium text-yellow-400/80 truncate">
+              {branding.subtitle}
+            </p>
           </div>
         </div>
 
-        <div className="p-3">
+        <div className="p-4 pb-2">
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            className="flex w-full items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs text-zinc-400 hover:border-zinc-700 hover:text-zinc-200 transition-colors cursor-pointer"
+            className="flex w-full items-center justify-between rounded-xl border border-zinc-800/90 bg-zinc-900/80 px-3.5 py-2.5 text-xs text-zinc-400 hover:border-yellow-400/40 hover:text-zinc-200 transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-2">
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5 text-yellow-400/80" />
               Quick search...
             </span>
-            <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-mono text-zinc-400">
+            <kbd className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] font-mono text-zinc-400">
               Ctrl K
             </kbd>
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-2">
+        <div className="px-5 pt-3 pb-1">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            Workspace Modules
+          </p>
+        </div>
+
+        <nav className="flex-1 space-y-1.5 px-3 py-2 overflow-y-auto">
           {NAV_ITEMS.map((item) => {
             const active =
               item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -268,20 +276,35 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
+                  "group flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-sm font-medium transition-all",
                   active
-                    ? "bg-yellow-400/15 text-yellow-300 border border-yellow-400/30"
-                    : "text-zinc-400 hover:bg-zinc-900/80 hover:text-zinc-100 border border-transparent"
+                    ? "bg-gradient-to-r from-yellow-400/20 via-yellow-400/10 to-transparent text-yellow-300 border border-yellow-400/35 shadow-sm shadow-yellow-950/20"
+                    : "text-zinc-400 hover:bg-zinc-900/90 hover:text-zinc-100 border border-transparent"
                 )}
               >
-                <item.icon className={cn("h-4 w-4", active ? "text-yellow-400" : "text-zinc-500")} />
-                {item.label}
+                <span
+                  className={cn(
+                    "flex h-7 w-7 items-center justify-center rounded-lg transition-colors",
+                    active ? "bg-yellow-400/20" : "bg-zinc-900 group-hover:bg-zinc-800"
+                  )}
+                >
+                  <item.icon
+                    className={cn(
+                      "h-4 w-4 transition-colors",
+                      active ? "text-yellow-300" : item.color
+                    )}
+                  />
+                </span>
+                <span className="flex-1 truncate">{item.label}</span>
+                {active && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-yellow-400 shrink-0" />
+                )}
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-zinc-800/80 p-3 space-y-2">
+        <div className="border-t border-zinc-800/80 p-3.5 space-y-2.5 bg-zinc-950/70">
           <button
             type="button"
             onClick={() => {
@@ -290,24 +313,27 @@ export function AppShell({
               setDraftIconUrl(branding.iconUrl);
               setSettingsOpen(true);
             }}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100 transition-colors cursor-pointer"
+            className="flex w-full items-center gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/50 px-3.5 py-2.5 text-xs font-medium text-zinc-300 hover:border-yellow-400/35 hover:bg-zinc-900 hover:text-yellow-200 transition-colors cursor-pointer"
           >
-            <Settings className="h-4 w-4 text-zinc-500" />
+            <Settings className="h-4 w-4 text-yellow-400/80" />
             Workspace Settings
           </button>
 
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/60 px-3 py-2.5 border border-zinc-800/60">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/80 px-3.5 py-2.5 border border-zinc-800/80">
             <div className="min-w-0">
               <p className="text-xs font-medium text-zinc-200 truncate">
                 {userEmail || "Authenticated"}
               </p>
-              <p className="text-[10px] text-emerald-400">Connected</p>
+              <p className="text-[10px] text-emerald-400 flex items-center gap-1 mt-0.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 inline-block" />
+                Connected
+              </p>
             </div>
             <button
               type="button"
               onClick={handleSignOut}
               title="Sign out"
-              className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400 transition-colors cursor-pointer"
+              className="rounded-lg p-2 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400 transition-colors cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -316,7 +342,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 md:pl-64 flex flex-col min-h-screen min-w-0">
+      <div className="flex-1 md:pl-72 flex flex-col min-h-screen min-w-0">
         {/* Sticky Top Header (Mobile + Desktop) */}
         <header className="sticky top-0 z-20 flex h-14 md:h-16 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-4 md:px-6">
           <div className="flex items-center gap-2.5 md:hidden min-w-0">
