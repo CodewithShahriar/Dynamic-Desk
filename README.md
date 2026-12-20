@@ -1,26 +1,100 @@
 # Dynamic Desk
 
-A custom all-in-one workspace built for **Dynamic BPO** — combining the structure of Google Sheets and the flexibility of Notion for managing manual cold email marketing (150+ email accounts) and social media operations.
+> **An all-in-one operations workspace for Dynamic BPO** — combining the structured precision of spreadsheets with the flexibility of Notion to manage 150+ cold email accounts, lead pipelines, spam-guarded templates, social media scheduling, and internal SOPs.
 
-## Tech Stack
+![Next.js](https://img.shields.io/badge/Next.js-15_App_Router-000000?style=flat-square&logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4_Dark_UI-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_%2B_RLS-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
+![Security](https://img.shields.io/badge/Encryption-AES--256--GCM-6366F1?style=flat-square)
 
-- **Framework:** Next.js 15 (App Router) + TypeScript
-- **Styling:** Tailwind CSS v4 (Dark Mode by default, mobile-responsive with bottom nav & cards)
-- **Icons & Charts:** Lucide React, Recharts
-- **Backend & Auth:** Supabase (PostgreSQL + Supabase Auth + Row Level Security)
-- **Security:** Server-side AES-256-GCM encryption for Email Vault passwords & app passwords
+---
 
-## Modules
+## System Architecture
 
-1. **Overview Dashboard (`/`)** — Live daily sending capacity, warm-up count, bounced/disabled alerts, follow-ups due today, upcoming social schedule, and a 7-day sending velocity chart.
-2. **Email Vault & Health Tracker (`/emails`)** — Spreadsheet table & mobile cards for 150+ accounts grouped in color-coded batches of 10, encrypted Password/App Password reveal & copy, ramp-up daily cap protection, `+1`/`-1` counters, one-click Bounce Quarantine & Disable locks, and CSV Import/Export.
-3. **Lead & Email Collector (`/leads`)** — Target company & email tracker with instant duplicate detection, `+3 day` auto follow-up scheduling when marked `Sent`, and CSV Import/Export.
-4. **Email Template Vault & Spam Guard (`/templates`)** — Variable-ready templates (`{{company_name}}`, `{{first_name}}`) with fill-and-copy modal, live spam-word scanner (`Low`/`Medium`/`High`), and overuse/fatigue warnings via `template_usage_logs`.
-5. **Social Media Planner & Holiday Calendar (`/social`)** — Monthly calendar (agenda list on mobile) for holidays/dibosh & scheduled posts, plus a Weekly Post Bank (Kanban & List views) with one-click Caption + Hashtags copy.
-6. **Notion-Style Notes (`/notes`)** — Categorized & pinned Markdown notes with live preview toggle and debounced auto-save.
-7. **Global Command Palette (`Ctrl + K` / `Cmd + K`)** — Instant search across emails, leads, templates, and notes.
+Dynamic Desk uses a **zero-trust, server-enforced architecture** where authentication, credential encryption, and database isolation are handled at the boundary before any workspace data reaches the client.
 
-## Setup Instructions
+```mermaid
+flowchart LR
+    User["Desktop & Mobile Browser"] -->|"HTTPS + Session Cookie"| MW["Next.js Middleware<br/>(Supabase Auth Guard)"]
+    MW -->|"Unauthenticated"| Login["/login"]
+    MW -->|"Authenticated"| App["App Router Pages & Client UI<br/>(/, /emails, /leads, /templates, /social, /notes)"]
+
+    App -->|"Credential Write / Reveal"| API["Next.js Route Handlers<br/>(/api/emails, /api/batches, /api/search, /api/seed)"]
+    API -->|"AES-256-GCM Encrypt/Decrypt<br/>(ENCRYPTION_KEY)"| Crypto["Server Crypto Utility<br/>(src/lib/crypto.ts)"]
+    API -->|"Scoped User Session"| DB[("Supabase PostgreSQL<br/>9 Tables + Row Level Security")]
+    App -->|"Direct Authenticated Queries"| DB
+```
+
+### Security Model
+
+- **Route & API Protection:** `src/middleware.ts` validates the Supabase session on every request; unauthenticated requests are redirected to `/login` (or return `401 Unauthorized` for `/api/*`).
+- **Row Level Security (RLS):** All 9 PostgreSQL tables enforce `auth.uid() = user_id` policies for `SELECT`, `INSERT`, `UPDATE`, and `DELETE`.
+- **Encrypted Credential Vault:** Email passwords and app passwords are encrypted server-side with **AES-256-GCM** (`iv:authTag:ciphertext`) before persistence. List endpoints never return plaintext secrets—credentials are decrypted on demand only via `GET /api/emails/[id]/reveal`.
+
+---
+
+## Core Modules
+
+| Module | Route | Key Capabilities |
+| :--- | :--- | :--- |
+| **Command Center** | `/` | Live daily capacity KPIs, warm-up & bounce alerts, due follow-ups, weekly social schedule, 7-day Recharts velocity chart, and one-click demo data seeding. |
+| **Email Vault & Health Tracker** | `/emails` | Auto-grouped **10-account color-coded batches** with per-batch daily usage counters, highlighted email IDs, masked credentials with reveal/copy, ramp-up daily cap protection, `+1`/`-1` counters, one-click Bounce Quarantine & Disable locks, and CSV Import/Export. |
+| **Lead & Email Collector** | `/leads` | Target company & email tracking, real-time duplicate email prevention, auto `+3 day` follow-up scheduling when marked `Sent`, and CSV Import/Export. |
+| **Template Vault & Spam Guard** | `/templates` | `{{variable}}` fill-and-copy modal, live spam-word & formatting risk scanner (`Low` / `Medium` / `High`), and copy fatigue warnings backed by `template_usage_logs`. |
+| **Social Planner & Calendar** | `/social` | Weekly Post Bank (Kanban & List views), one-click Caption + Hashtags copy, and a monthly Holiday/Event calendar (responsive agenda list on mobile). |
+| **Notion-Style Notes** | `/notes` | Categorized & pinned Markdown knowledge base (`SOP`, `Instructions`, `Meeting Notes`, `Quick Drafts`) with live preview toggle and debounced auto-save. |
+| **Global Command Palette** | `Ctrl + K` / `Cmd + K` | Instant server-backed search across email accounts, leads, templates, and notes. |
+
+---
+
+## Database Schema
+
+All tables, constraints, indexes, triggers, and RLS policies are defined in [`supabase/schema.sql`](./supabase/schema.sql):
+
+- `email_batches` — Color-coded groups of 10 outreach accounts
+- `email_accounts` — Sender profiles, encrypted credentials, warm-up stages, health status, and daily caps
+- `email_health_logs` — Audit trail for daily sends, decrements, bounces, and status changes
+- `leads` — Scraped/hunted prospects with unique per-user email constraint and follow-up dates
+- `email_templates` — Reusable outreach copy with last-used timestamps
+- `template_usage_logs` — Daily and 7-day template usage tracking for fatigue detection
+- `social_posts` — Multi-platform social pipeline (`Idea` → `Design Ready` → `Caption Ready` → `Scheduled` → `Posted`)
+- `calendar_events` — Holidays, special days, and campaign reminders
+- `notes` — Pinned, tagged Markdown notes
+
+---
+
+## Project Structure
+
+```text
+├── supabase/
+│   └── schema.sql                 # Complete PostgreSQL schema, indexes & RLS policies
+├── src/
+│   ├── app/
+│   │   ├── (dashboard)/           # Authenticated workspace routes
+│   │   │   ├── page.tsx           # Overview Dashboard
+│   │   │   ├── emails/page.tsx    # Email Vault & Health Tracker
+│   │   │   ├── leads/page.tsx     # Lead Collector
+│   │   │   ├── templates/page.tsx # Template Vault & Spam Guard
+│   │   │   ├── social/page.tsx    # Social Planner & Calendar
+│   │   │   └── notes/page.tsx     # Notion-Style Notes
+│   │   ├── api/                   # Route Handlers (emails, batches, reveal, search, seed)
+│   │   ├── auth/callback/         # Supabase Auth callback
+│   │   └── login/page.tsx         # Email/password authentication UI
+│   ├── components/                # Modular UI primitives, AppShell, CommandPalette & module clients
+│   ├── lib/
+│   │   ├── crypto.ts              # AES-256-GCM encryption/decryption utility
+│   │   ├── utils.ts               # Spam analyzer, variable parser, CSV helpers
+│   │   └── supabase/              # Browser, server, and middleware clients
+│   ├── middleware.ts              # Global auth session guard
+│   └── types/database.ts          # Strict TypeScript domain models
+├── .env.example                   # Environment variable template
+└── package.json
+```
+
+---
+
+## Getting Started
 
 ### 1. Install Dependencies
 
@@ -28,14 +102,13 @@ A custom all-in-one workspace built for **Dynamic BPO** — combining the struct
 npm install
 ```
 
-### 2. Configure Supabase
+### 2. Provision Supabase
 
-1. Create a new project at [supabase.com](https://supabase.com).
-2. Open the **SQL Editor** in your Supabase dashboard and run the entire contents of [`supabase/schema.sql`](./supabase/schema.sql).
-   - This creates all 9 tables (`email_batches`, `email_accounts`, `email_health_logs`, `leads`, `email_templates`, `template_usage_logs`, `social_posts`, `calendar_events`, `notes`), indexes, triggers, and user-scoped Row Level Security (RLS) policies.
-3. In **Authentication → Providers**, ensure **Email** is enabled.
+1. Create a project in [Supabase](https://supabase.com).
+2. Open **SQL Editor** and execute [`supabase/schema.sql`](./supabase/schema.sql).
+3. Ensure **Authentication → Providers → Email** is enabled.
 
-### 3. Environment Variables
+### 3. Configure Environment Variables
 
 Copy `.env.example` to `.env.local`:
 
@@ -43,10 +116,15 @@ Copy `.env.example` to `.env.local`:
 cp .env.example .env.local
 ```
 
-Fill in:
-- `NEXT_PUBLIC_SUPABASE_URL` — Your Supabase Project URL
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Your Supabase `anon` public key
-- `ENCRYPTION_KEY` — A 64-character hex string (32 bytes) for AES-256-GCM credential encryption:
+Set the required variables:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-publishable-or-anon-key
+ENCRYPTION_KEY=your-64-character-hex-key
+```
+
+Generate a secure `ENCRYPTION_KEY`:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -58,4 +136,13 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and sign up or sign in at `/login`.
+Visit [http://localhost:3000/login](http://localhost:3000/login), create an account, and click **Load Demo Data** on the Overview Dashboard to explore all modules with sample data.
+
+---
+
+## Deployment (Vercel)
+
+1. Push this repository to GitHub (`.env.local` is gitignored).
+2. Import the repository into [Vercel](https://vercel.com).
+3. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `ENCRYPTION_KEY` under **Project Settings → Environment Variables**.
+4. Deploy.
