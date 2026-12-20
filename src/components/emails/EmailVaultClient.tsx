@@ -50,11 +50,13 @@ interface RevealedSecrets {
 export function EmailVaultClient({
   initialAccounts,
   initialBatches,
+  yesterdayByBatch = {},
   initialSearch = "",
   openNewOnMount = false,
 }: {
   initialAccounts: EmailAccountView[];
   initialBatches: EmailBatch[];
+  yesterdayByBatch?: Record<string, number>;
   initialSearch?: string;
   openNewOnMount?: boolean;
 }) {
@@ -747,6 +749,9 @@ export function EmailVaultClient({
                 ? Math.min(100, Math.round((group.sentToday / group.dailyCap) * 100))
                 : 0;
             const batchDone = group.dailyCap > 0 && group.sentToday >= group.dailyCap;
+            const usedYesterday = yesterdayByBatch[group.id] || 0;
+            const isActiveBatch = group.id !== "__unassigned__" && group.id !== "__disabled__";
+            const restToday = isActiveBatch && usedYesterday > 0 && group.sentToday === 0;
 
             return (
               <div
@@ -788,12 +793,18 @@ export function EmailVaultClient({
                       style={{ backgroundColor: group.color }}
                     />
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="text-sm font-bold text-zinc-100">{group.name}</h2>
                         <span className="rounded-full bg-zinc-950/70 border border-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
                           {group.items.length} / 10 emails
                         </span>
-                        {batchDone && <Badge variant="success">Batch Done</Badge>}
+                        {batchDone ? (
+                          <Badge variant="success">Batch Done</Badge>
+                        ) : restToday ? (
+                          <Badge variant="warning">Rest Today (Used Yesterday)</Badge>
+                        ) : isActiveBatch ? (
+                          <Badge variant="success">Ready Today</Badge>
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -803,7 +814,7 @@ export function EmailVaultClient({
                     <div className="flex items-center gap-3">
                       <div>
                         <p className="text-[11px] font-medium text-zinc-400">
-                          Batch Used Today
+                          {isActiveBatch ? `Yesterday: ${usedYesterday} sent · ` : ""}Today
                         </p>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className="font-mono text-xs font-bold text-zinc-100">
