@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function EmailsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; action?: string; filter?: string }>;
+  searchParams: Promise<{ q?: string; action?: string; filter?: string; batch?: string }>;
 }) {
   const params = await searchParams;
   const supabase = await createClient();
@@ -114,6 +114,8 @@ export default async function EmailsPage({
       initialWarmupCounts={warmupCountByAccount}
       initialResponseCounts={responseCountByAccount}
       initialResponsesOnly={params.filter === "responses"}
+      initialFollowUpsOnly={params.filter === "followup"}
+      initialBatchId={params.batch || "all"}
       initialSearch={params.q || ""}
       openNewOnMount={params.action === "new"}
     />

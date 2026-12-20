@@ -58,6 +58,15 @@ export interface OverviewData {
     count: number;
     lastDate: string;
   }>;
+  batchFollowUps: Array<{
+    batchId: string;
+    batchName: string;
+    batchColor: string;
+    stage: string;
+    dueDate: string;
+    isDueNow: boolean;
+    isMandatory: boolean;
+  }>;
   chartData: DailyChartPoint[];
   dueFollowUps: Array<{
     id: string;
@@ -354,6 +363,61 @@ export function OverviewClient({ data }: { data: OverviewData }) {
 
         {/* Follow-ups & Monthly Responses */}
         <div className="space-y-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <div>
+                <CardTitle>Batch Follow-up Schedule</CardTitle>
+                <CardDescription>
+                  3-day &amp; 7-day follow-up dates across all batches
+                </CardDescription>
+              </div>
+              <Link href="/emails?filter=followup">
+                <Button size="sm" variant="ghost">
+                  Due Today
+                </Button>
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {data.batchFollowUps.length === 0 ? (
+                <p className="py-4 text-xs text-zinc-500">
+                  No active batch follow-up cycles scheduled.
+                </p>
+              ) : (
+                data.batchFollowUps.map((bf) => (
+                  <Link
+                    key={`${bf.batchId}-${bf.stage}`}
+                    href={`/emails?batch=${bf.batchId}`}
+                    className="flex items-center justify-between rounded-lg border border-zinc-800/70 bg-zinc-950/60 px-3 py-2.5 hover:border-zinc-700 transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: bf.batchColor }}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-zinc-100 truncate">
+                          {bf.batchName}
+                        </p>
+                        <p className="text-[11px] text-zinc-400 truncate">{bf.stage}</p>
+                      </div>
+                    </div>
+                    <Badge
+                      variant={
+                        bf.isDueNow
+                          ? bf.isMandatory
+                            ? "danger"
+                            : "warning"
+                          : "outline"
+                      }
+                    >
+                      {bf.isDueNow ? "DUE TODAY" : formatShortDate(bf.dueDate)}
+                    </Badge>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div>

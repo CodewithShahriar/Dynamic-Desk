@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { OverviewClient, type OverviewData } from "@/components/dashboard/OverviewClient";
 import { addDaysISO, getTodayISO } from "@/lib/utils";
+import { getBatchFollowUpState, parseBatchCycle } from "@/lib/batch-cycle";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export default async function OverviewPage() {
   const sevenDaysAgo = addDaysISO(-6, today);
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [accountsRes, leadsRes, eventsRes, postsRes, logsRes, monthRespRes] = await Promise.all([
+  const [accountsRes, leadsRes, eventsRes, postsRes, logsRes, monthRespRes, batchesRes] = await Promise.all([
     supabase
       .from("email_accounts")
       .select("id, name, email_address, warmup_stage, health_status, daily_cap, sent_today, last_sent_date"),
@@ -46,6 +47,10 @@ export default async function OverviewPage() {
       .gte("log_date", monthStart)
       .lte("log_date", today)
       .order("log_date", { ascending: false }),
+    supabase
+      .from("email_batches")
+      .select("id, name, color, description, batch_number")
+      .order("batch_number", { ascending: true }),
   ]);
 
   const accounts = accountsRes.data ?? [];
@@ -142,6 +147,36 @@ export default async function OverviewPage() {
     (a, b) => b.count - a.count
   );
 
+  const batchFollowUps: OverviewData["batchFollowUps"] = [];
+  for (const b of batchesRes.data ?? []) {
+    const cycle = parseBatchCycle(b.description);
+    const fu = getBatchFollowUpState(cycle, today);
+    if (!fu.active) continue;
+
+    if (cycle?.fu1_status === "pending" && fu.fu1Date) {
+      batchFollowUps.push({
+        batchId: b.id,
+        batchName: b.name,
+        batchColor: b.color,
+        stage: "1st Follow-up (Opt)",
+        dueDate: fu.fu1Date,
+        isDueNow: fu.fu1Due,
+        isMandatory: false,
+      });
+    } else if (cycle?.fu2_status === "pending" && fu.fu2Date) {
+      batchFollowUps.push({
+        batchId: b.id,
+        batchName: b.name,
+        batchColor: b.color,
+        stage: "2nd Follow-up (Mandatory)",
+        dueDate: fu.fu2Date,
+        isDueNow: fu.fu2Due,
+        isMandatory: true,
+      });
+    }
+  }
+  batchFollowUps.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
   const overviewData: OverviewData = {
     sentToday,
     totalCapacity,
@@ -154,6 +189,7 @@ export default async function OverviewPage() {
     upcomingPostsCount: posts.length,
     monthlyResponseCount: monthRespLogs.length,
     monthlyResponsesByEmail,
+    batchFollowUps,
     chartData,
     dueFollowUps: leadsRes.data ?? [],
     upcomingSchedule,

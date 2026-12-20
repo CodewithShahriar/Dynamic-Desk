@@ -56,6 +56,8 @@ export function EmailVaultClient({
   initialWarmupCounts = {},
   initialResponseCounts = {},
   initialResponsesOnly = false,
+  initialFollowUpsOnly = false,
+  initialBatchId = "all",
   initialSearch = "",
   openNewOnMount = false,
 }: {
@@ -65,6 +67,8 @@ export function EmailVaultClient({
   initialWarmupCounts?: Record<string, number>;
   initialResponseCounts?: Record<string, number>;
   initialResponsesOnly?: boolean;
+  initialFollowUpsOnly?: boolean;
+  initialBatchId?: string;
   initialSearch?: string;
   openNewOnMount?: boolean;
 }) {
@@ -74,7 +78,8 @@ export function EmailVaultClient({
   const [warmupCounts, setWarmupCounts] = React.useState<Record<string, number>>(initialWarmupCounts);
   const [responseCounts, setResponseCounts] = React.useState<Record<string, number>>(initialResponseCounts);
   const [responsesOnly, setResponsesOnly] = React.useState<boolean>(initialResponsesOnly);
-  const [selectedBatchId, setSelectedBatchId] = React.useState<string>("all");
+  const [followUpsOnly, setFollowUpsOnly] = React.useState<boolean>(initialFollowUpsOnly);
+  const [selectedBatchId, setSelectedBatchId] = React.useState<string>(initialBatchId);
   const [search, setSearch] = React.useState(initialSearch);
   const [healthFilter, setHealthFilter] = React.useState<string>("all");
 
@@ -602,12 +607,22 @@ export function EmailVaultClient({
 
   const batchMap = React.useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches]);
 
+  const dueFollowUpBatchIds = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const b of batches) {
+      const fu = getBatchFollowUpState(parseBatchCycle(b.description));
+      if (fu.followUpOnlyToday) set.add(b.id);
+    }
+    return set;
+  }, [batches]);
+
   const filteredAccounts = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     return accounts.filter((a) => {
       if (selectedBatchId !== "all" && a.batch_id !== selectedBatchId) return false;
       if (healthFilter !== "all" && a.health_status !== healthFilter) return false;
       if (responsesOnly && (responseCounts[a.id] || 0) === 0) return false;
+      if (followUpsOnly && (!a.batch_id || !dueFollowUpBatchIds.has(a.batch_id))) return false;
       if (q) {
         return (
           a.name.toLowerCase().includes(q) ||
@@ -617,7 +632,7 @@ export function EmailVaultClient({
       }
       return true;
     });
-  }, [accounts, selectedBatchId, healthFilter, search, responsesOnly, responseCounts]);
+  }, [accounts, selectedBatchId, healthFilter, search, responsesOnly, responseCounts, followUpsOnly, dueFollowUpBatchIds]);
 
   const totalResponsesCount = React.useMemo(
     () => Object.values(responseCounts).reduce((s, n) => s + n, 0),
@@ -804,10 +819,11 @@ export function EmailVaultClient({
           onClick={() => {
             setSelectedBatchId("all");
             setResponsesOnly(false);
+            setFollowUpsOnly(false);
           }}
           className={cn(
             "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-            selectedBatchId === "all" && !responsesOnly
+            selectedBatchId === "all" && !responsesOnly && !followUpsOnly
               ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300"
               : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
           )}
@@ -816,7 +832,28 @@ export function EmailVaultClient({
         </button>
         <button
           type="button"
-          onClick={() => setResponsesOnly((v) => !v)}
+          onClick={() => {
+            setFollowUpsOnly((v) => !v);
+            setResponsesOnly(false);
+          }}
+          className={cn(
+            "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+            followUpsOnly
+              ? "border-amber-500/60 bg-amber-500/20 text-amber-300"
+              : dueFollowUpBatchIds.size > 0
+              ? "border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+              : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
+          )}
+        >
+          <Flame className="h-3.5 w-3.5" />
+          Follow-ups Due ({dueFollowUpBatchIds.size})
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setResponsesOnly((v) => !v);
+            setFollowUpsOnly(false);
+          }}
           className={cn(
             "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
             responsesOnly
