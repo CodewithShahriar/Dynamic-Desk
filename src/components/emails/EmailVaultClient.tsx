@@ -1,0 +1,1304 @@
+"use client";
+
+import * as React from "react";
+import {
+  Plus,
+  Search,
+  Download,
+  Upload,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
+  Minus,
+  AlertOctagon,
+  Ban,
+  RotateCcw,
+  Pencil,
+  Trash2,
+  FolderPlus,
+  ShieldAlert,
+  Flame,
+  CheckCircle2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
+import { cn, daysSince, getTodayISO, parseCsv, toCsv } from "@/lib/utils";
+import type { EmailAccountView, EmailBatch, HealthStatus, WarmupStage } from "@/types/database";
+
+const BATCH_COLORS = [
+  "#6366f1", // Indigo
+  "#10b981", // Emerald
+  "#f59e0b", // Amber
+  "#ec4899", // Pink
+  "#06b6d4", // Cyan
+  "#8b5cf6", // Violet
+  "#f97316", // Orange
+  "#3b82f6", // Blue
+];
+
+interface RevealedSecrets {
+  password: string;
+  app_password: string;
+}
+
+export function EmailVaultClient({
+  initialAccounts,
+  initialBatches,
+  initialSearch = "",
+  openNewOnMount = false,
+}: {
+  initialAccounts: EmailAccountView[];
+  initialBatches: EmailBatch[];
+  initialSearch?: string;
+  openNewOnMount?: boolean;
+}) {
+  const { toast } = useToast();
+  const [accounts, setAccounts] = React.useState<EmailAccountView[]>(initialAccounts);
+  const [batches, setBatches] = React.useState<EmailBatch[]>(initialBatches);
+  const [selectedBatchId, setSelectedBatchId] = React.useState<string>("all");
+  const [search, setSearch] = React.useState(initialSearch);
+  const [healthFilter, setHealthFilter] = React.useState<string>("all");
+
+  // Revealed secrets cache per account id
+  const [revealed, setRevealed] = React.useState<Record<string, RevealedSecrets>>({});
+  const [visiblePasswordIds, setVisiblePasswordIds] = React.useState<Record<string, boolean>>({});
+  const [visibleAppPassIds, setVisibleAppPassIds] = React.useState<Record<string, boolean>>({});
+  const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
+
+  // Modals
+  const [accountModalOpen, setAccountModalOpen] = React.useState(openNewOnMount);
+  const [editingAccount, setEditingAccount] = React.useState<EmailAccountView | null>(null);
+  const [batchModalOpen, setBatchModalOpen] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+
+  // Account Form state
+  const [formName, setFormName] = React.useState("");
+  const [formEmail, setFormEmail] = React.useState("");
+  const [formPassword, setFormPassword] = React.useState("");
+  const [formAppPassword, setFormAppPassword] = React.useState("");
+  const [formBatchId, setFormBatchId] = React.useState("");
+  const [formMasterForwarded, setFormMasterForwarded] = React.useState(false);
+  const [formWarmup, setFormWarmup] = React.useState<WarmupStage>("New");
+  const [formHealth, setFormHealth] = React.useState<HealthStatus>("Active");
+  const [formCreatedDate, setFormCreatedDate] = React.useState(getTodayISO());
+  const [formDailyCap, setFormDailyCap] = React.useState("5");
+  const [formNotes, setFormNotes] = React.useState("");
+
+  // Batch Form state
+  const [batchName, setBatchName] = React.useState("");
+  const [batchNumber, setBatchNumber] = React.useState("1");
+  const [batchColor, setBatchColor] = React.useState(BATCH_COLORS[0]);
+
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const openAddModal = () => {
+    setEditingAccount(null);
+    setFormName("");
+    setFormEmail("");
+    setFormPassword("");
+    setFormAppPassword("");
+    setFormBatchId(selectedBatchId !== "all" ? selectedBatchId : "auto");
+    setFormMasterForwarded(false);
+    setFormWarmup("New");
+    setFormHealth("Active");
+    setFormCreatedDate(getTodayISO());
+    setFormDailyCap("5");
+    setFormNotes("");
+    setAccountModalOpen(true);
+  };
+
+  const openEditModal = (acc: EmailAccountView) => {
+    setEditingAccount(acc);
+    setFormName(acc.name);
+    setFormEmail(acc.email_address);
+    setFormPassword("");
+    setFormAppPassword("");
+    setFormBatchId(acc.batch_id || "");
+    setFormMasterForwarded(acc.master_forwarded);
+    setFormWarmup(acc.warmup_stage);
+    setFormHealth(acc.health_status);
+    setFormCreatedDate(acc.account_created_date);
+    setFormDailyCap(String(acc.daily_cap));
+    setFormNotes(acc.notes || "");
+    setAccountModalOpen(true);
+  };
+
+  const handleWarmupChange = (stage: WarmupStage) => {
+    setFormWarmup(stage);
+    if (!editingAccount) {
+      if (stage === "New") setFormDailyCap("5");
+      else if (stage === "Warming") setFormDailyCap("10");
+      else if (stage === "Ready") setFormDailyCap("25");
+      else if (stage === "Quarantine") setFormDailyCap("3");
+    }
+  };
+
+  const fetchSecrets = async (id: string): Promise<RevealedSecrets | null> => {
+    if (revealed[id]) return revealed[id];
+    const res = await fetch(`/api/emails/${id}/reveal`);
+    if (!res.ok) {
+      toast({ title: "Could not decrypt credentials", type: "error" });
+      return null;
+    }
+    const data = (await res.json()) as RevealedSecrets;
+    setRevealed((prev) => ({ ...prev, [id]: data }));
+    return data;
+  };
+
+  const handleToggleReveal = async (id: string, field: "password" | "app_password") => {
+    const isCurrentlyVisible =
+      field === "password" ? visiblePasswordIds[id] : visibleAppPassIds[id];
+    if (!isCurrentlyVisible) {
+      const secrets = await fetchSecrets(id);
+      if (!secrets) return;
+    }
+    if (field === "password") {
+      setVisiblePasswordIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    } else {
+      setVisibleAppPassIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    }
+  };
+
+  const handleCopySecret = async (id: string, field: "password" | "app_password") => {
+    const secrets = await fetchSecrets(id);
+    if (!secrets) return;
+    const value = field === "password" ? secrets.password : secrets.app_password;
+    if (!value) {
+      toast({ title: "No credential saved for this field", type: "warning" });
+      return;
+    }
+    await navigator.clipboard.writeText(value);
+    const key = `${id}-${field}`;
+    setCopiedKey(key);
+    toast({
+      title: `${field === "password" ? "Password" : "App Password"} copied`,
+      type: "success",
+    });
+    setTimeout(() => setCopiedKey(null), 1500);
+  };
+
+  const handleCopyEmail = async (email: string) => {
+    await navigator.clipboard.writeText(email);
+    toast({ title: "Email copied", description: email, type: "success" });
+  };
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const payload = {
+        name: formName,
+        email_address: formEmail,
+        batch_id: formBatchId === "auto" ? null : formBatchId || null,
+        master_forwarded: formMasterForwarded,
+        warmup_stage: formWarmup,
+        health_status: formHealth,
+        account_created_date: formCreatedDate,
+        daily_cap: Number(formDailyCap || 5),
+        notes: formNotes,
+        ...(formPassword ? { password: formPassword } : {}),
+        ...(formAppPassword ? { app_password: formAppPassword } : {}),
+      };
+
+      const res = await fetch(
+        editingAccount ? `/api/emails/${editingAccount.id}` : "/api/emails",
+        {
+          method: editingAccount ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to save account");
+      }
+
+      const saved = (await res.json()) as EmailAccountView;
+      if (editingAccount) {
+        setAccounts((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
+        // Clear cached decrypted secrets if updated
+        if (formPassword || formAppPassword) {
+          setRevealed((prev) => {
+            const copy = { ...prev };
+            delete copy[saved.id];
+            return copy;
+          });
+        }
+        toast({ title: "Account updated", type: "success" });
+      } else {
+        setAccounts((prev) => [...prev, saved]);
+        const batchesRes = await fetch("/api/batches");
+        if (batchesRes.ok) {
+          setBatches((await batchesRes.json()) as EmailBatch[]);
+        }
+        toast({ title: "Account added to Vault", type: "success" });
+      }
+      setAccountModalOpen(false);
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to save",
+        type: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRowAction = async (
+    acc: EmailAccountView,
+    action: "increment" | "decrement" | "quarantine_bounce" | "disable" | "reactivate"
+  ) => {
+    try {
+      const res = await fetch(`/api/emails/${acc.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Action failed");
+      }
+      const updated = (await res.json()) as EmailAccountView;
+      setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+
+      if (action === "quarantine_bounce") {
+        toast({
+          title: "Moved to Quarantine",
+          description: `${acc.email_address} marked Bounced`,
+          type: "warning",
+        });
+      } else if (action === "disable") {
+        toast({
+          title: "Account Disabled",
+          description: `${acc.email_address} locked from sending`,
+          type: "error",
+        });
+      } else if (action === "reactivate") {
+        toast({ title: "Account Reactivated", type: "success" });
+      }
+    } catch (err) {
+      toast({
+        title: "Action failed",
+        description: err instanceof Error ? err.message : "Error",
+        type: "error",
+      });
+    }
+  };
+
+  const handleToggleMasterForward = async (acc: EmailAccountView) => {
+    const res = await fetch(`/api/emails/${acc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ master_forwarded: !acc.master_forwarded }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as EmailAccountView;
+      setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+    }
+  };
+
+  const handleDeleteAccount = async (id: string) => {
+    if (!confirm("Delete this email account permanently?")) return;
+    const res = await fetch(`/api/emails/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setAccounts((prev) => prev.filter((a) => a.id !== id));
+      toast({ title: "Account deleted", type: "info" });
+    }
+  };
+
+  const handleCreateBatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: batchName,
+          batch_number: Number(batchNumber),
+          color: batchColor,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create batch");
+      const created = (await res.json()) as EmailBatch;
+      setBatches((prev) => [...prev, created].sort((a, b) => a.batch_number - b.batch_number));
+      setBatchModalOpen(false);
+      setBatchName("");
+      toast({ title: `Created ${created.name}`, type: "success" });
+    } catch {
+      toast({ title: "Failed to create batch", type: "error" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      "name",
+      "email_address",
+      "batch_name",
+      "master_forwarded",
+      "warmup_stage",
+      "health_status",
+      "account_created_date",
+      "daily_cap",
+      "sent_today",
+      "bounce_count",
+      "notes",
+    ];
+    const batchMap = new Map(batches.map((b) => [b.id, b.name]));
+    const rows = filteredAccounts.map((a) => [
+      a.name,
+      a.email_address,
+      a.batch_id ? batchMap.get(a.batch_id) || "" : "",
+      a.master_forwarded ? "Yes" : "No",
+      a.warmup_stage,
+      a.health_status,
+      a.account_created_date,
+      a.daily_cap,
+      a.sent_today,
+      a.bounce_count,
+      a.notes || "",
+    ]);
+    const csv = toCsv(headers, rows);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `dynamic-desk-emails-${getTodayISO()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: "CSV exported", type: "success" });
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseCsv(text);
+    if (parsed.length === 0) {
+      toast({ title: "No valid rows found in CSV", type: "warning" });
+      return;
+    }
+
+    const payload = parsed
+      .filter((r) => r.email_address)
+      .map((r) => ({
+        name: r.name || r.email_address.split("@")[0],
+        email_address: r.email_address,
+        password: r.password || "",
+        app_password: r.app_password || "",
+        batch_id: selectedBatchId !== "all" ? selectedBatchId : batches[0]?.id || null,
+        master_forwarded: ["yes", "true", "1"].includes((r.master_forwarded || "").toLowerCase()),
+        warmup_stage: (["New", "Warming", "Ready", "Quarantine"].includes(r.warmup_stage)
+          ? r.warmup_stage
+          : "New") as WarmupStage,
+        health_status: (["Active", "Bounced", "Disabled"].includes(r.health_status)
+          ? r.health_status
+          : "Active") as HealthStatus,
+        account_created_date: r.account_created_date || getTodayISO(),
+        daily_cap: r.daily_cap ? Number(r.daily_cap) : 5,
+        notes: r.notes || "",
+      }));
+
+    const res = await fetch("/api/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      const inserted = (await res.json()) as EmailAccountView[];
+      setAccounts((prev) => [...prev, ...inserted]);
+      toast({ title: `Imported ${inserted.length} accounts`, type: "success" });
+    } else {
+      const err = await res.json();
+      toast({ title: "Import failed", description: err.error, type: "error" });
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const batchMap = React.useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches]);
+
+  const filteredAccounts = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return accounts.filter((a) => {
+      if (selectedBatchId !== "all" && a.batch_id !== selectedBatchId) return false;
+      if (healthFilter !== "all" && a.health_status !== healthFilter) return false;
+      if (q) {
+        return (
+          a.name.toLowerCase().includes(q) ||
+          a.email_address.toLowerCase().includes(q) ||
+          (a.notes || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [accounts, selectedBatchId, healthFilter, search]);
+
+  const groupedBatches = React.useMemo(() => {
+    const groups: Array<{
+      id: string;
+      name: string;
+      color: string;
+      batchNumber: number;
+      items: EmailAccountView[];
+      sentToday: number;
+      dailyCap: number;
+    }> = [];
+
+    const byBatch = new Map<string, EmailAccountView[]>();
+    for (const acc of filteredAccounts) {
+      const key = acc.batch_id || "__unassigned__";
+      const list = byBatch.get(key) || [];
+      list.push(acc);
+      byBatch.set(key, list);
+    }
+
+    for (const b of batches) {
+      const items = byBatch.get(b.id);
+      if (items && items.length > 0) {
+        const sentToday = items.reduce((s, a) => s + a.sent_today, 0);
+        const dailyCap = items
+          .filter((a) => a.health_status === "Active")
+          .reduce((s, a) => s + a.daily_cap, 0);
+        groups.push({
+          id: b.id,
+          name: b.name,
+          color: b.color,
+          batchNumber: b.batch_number,
+          items,
+          sentToday,
+          dailyCap,
+        });
+      }
+    }
+
+    const unassigned = byBatch.get("__unassigned__");
+    if (unassigned && unassigned.length > 0) {
+      const sentToday = unassigned.reduce((s, a) => s + a.sent_today, 0);
+      const dailyCap = unassigned
+        .filter((a) => a.health_status === "Active")
+        .reduce((s, a) => s + a.daily_cap, 0);
+      groups.push({
+        id: "__unassigned__",
+        name: "Unassigned",
+        color: "#71717a",
+        batchNumber: 9999,
+        items: unassigned,
+        sentToday,
+        dailyCap,
+      });
+    }
+
+    return groups;
+  }, [filteredAccounts, batches]);
+
+  const totalSentToday = filteredAccounts.reduce((s, a) => s + a.sent_today, 0);
+  const totalDailyCap = filteredAccounts
+    .filter((a) => a.health_status === "Active")
+    .reduce((s, a) => s + a.daily_cap, 0);
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100">
+            Email Vault &amp; Health Tracker
+          </h1>
+          <p className="text-sm text-zinc-400">
+            {filteredAccounts.length} accounts shown · {totalSentToday} / {totalDailyCap} sent today
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv"
+            onChange={handleImportCsv}
+            className="hidden"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Import CSV
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleExportCsv}>
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setBatchNumber(String(batches.length + 1));
+              setBatchName(`Batch ${batches.length + 1}`);
+              setBatchModalOpen(true);
+            }}
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+            New Batch
+          </Button>
+          <Button size="sm" variant="primary" onClick={openAddModal}>
+            <Plus className="h-3.5 w-3.5" />
+            Add Email
+          </Button>
+        </div>
+      </div>
+
+      {/* Batch Filter Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => setSelectedBatchId("all")}
+          className={cn(
+            "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+            selectedBatchId === "all"
+              ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300"
+              : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
+          )}
+        >
+          All Batches ({accounts.length})
+        </button>
+        {batches.map((b) => {
+          const count = accounts.filter((a) => a.batch_id === b.id).length;
+          const active = selectedBatchId === b.id;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setSelectedBatchId(b.id)}
+              className={cn(
+                "shrink-0 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                active
+                  ? "border-zinc-500 bg-zinc-800 text-zinc-100"
+                  : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: b.color }}
+              />
+              {b.name} ({count}/10 · {accounts.filter((a) => a.batch_id === b.id).reduce((s, a) => s + a.sent_today, 0)} sent)
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Search & Health Filter Bar */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+          <Input
+            placeholder="Search by name, email address, or notes..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <Select
+          value={healthFilter}
+          onChange={(e) => setHealthFilter(e.target.value)}
+          className="sm:w-44"
+        >
+          <option value="all">All Health Status</option>
+          <option value="Active">Active</option>
+          <option value="Bounced">Bounced</option>
+          <option value="Disabled">Disabled</option>
+        </Select>
+      </div>
+
+      {/* Empty State */}
+      {filteredAccounts.length === 0 ? (
+        <Card className="p-10 text-center">
+          <p className="text-sm font-medium text-zinc-300">No email accounts found</p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Add an email account manually or import a CSV with columns: name, email_address, password, app_password.
+          </p>
+          <Button size="sm" className="mt-4" onClick={openAddModal}>
+            <Plus className="h-4 w-4" />
+            Add First Account
+          </Button>
+        </Card>
+      ) : (
+        <div className="space-y-6">
+          {groupedBatches.map((group) => {
+            const batchPct =
+              group.dailyCap > 0
+                ? Math.min(100, Math.round((group.sentToday / group.dailyCap) * 100))
+                : 0;
+            const batchDone = group.dailyCap > 0 && group.sentToday >= group.dailyCap;
+
+            return (
+              <div
+                key={group.id}
+                className="rounded-2xl border border-zinc-800/80 overflow-hidden bg-zinc-900/40"
+                style={{ borderLeftWidth: "4px", borderLeftColor: group.color }}
+              >
+                {/* Batch Header with Daily Counter */}
+                <div
+                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-b border-zinc-800/80"
+                  style={{ backgroundColor: `${group.color}14` }}
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="h-3 w-3 rounded-full shrink-0"
+                      style={{ backgroundColor: group.color }}
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-sm font-bold text-zinc-100">{group.name}</h2>
+                        <span className="rounded-full bg-zinc-950/70 border border-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
+                          {group.items.length} / 10 emails
+                        </span>
+                        {batchDone && <Badge variant="success">Batch Done</Badge>}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Batch Daily Usage Counter */}
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <p className="text-[11px] text-zinc-400">Batch Used Today</p>
+                      <p className="font-mono text-xs font-bold text-zinc-100">
+                        {group.sentToday} / {group.dailyCap} sent ({batchPct}%)
+                      </p>
+                    </div>
+                    <div className="w-24 h-2 rounded-full bg-zinc-950/80 overflow-hidden border border-zinc-800">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: `${batchPct}%`, backgroundColor: group.color }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Desktop Spreadsheet Table */}
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-zinc-800/80 bg-zinc-950/50 text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-2.5 font-medium">Email ID &amp; Sender</th>
+                        <th className="px-3 py-2.5 font-medium">Credentials</th>
+                        <th className="px-3 py-2.5 font-medium">Fwd</th>
+                        <th className="px-3 py-2.5 font-medium">Warm-up / Age</th>
+                        <th className="px-3 py-2.5 font-medium">Health</th>
+                        <th className="px-3 py-2.5 font-medium">Daily Counter</th>
+                        <th className="px-3 py-2.5 font-medium text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/60">
+                      {group.items.map((acc) => {
+                        const ageDays = daysSince(acc.account_created_date);
+                        const needsWarmup =
+                          acc.warmup_stage === "New" ||
+                          acc.warmup_stage === "Warming" ||
+                          ageDays < 14;
+                        const doneForToday =
+                          acc.health_status === "Active" && acc.sent_today >= acc.daily_cap;
+                        const isDisabled = acc.health_status === "Disabled";
+                        const sec = revealed[acc.id];
+                        const showPw = visiblePasswordIds[acc.id];
+                        const showApp = visibleAppPassIds[acc.id];
+
+                        return (
+                          <tr
+                            key={acc.id}
+                            className={cn(
+                              "transition-colors hover:bg-zinc-900/70",
+                              doneForToday && "bg-emerald-950/20",
+                              isDisabled && "opacity-60 bg-zinc-950/60"
+                            )}
+                          >
+                            <td className="px-4 py-3">
+                              <div className="inline-flex items-center gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1">
+                                <span className="font-mono text-[13px] font-semibold text-indigo-200">
+                                  {acc.email_address}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyEmail(acc.email_address)}
+                                  title="Copy email"
+                                  className="text-indigo-300/70 hover:text-white cursor-pointer"
+                                >
+                                  <Copy className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                              <div className="mt-1 text-[11px] text-zinc-400 pl-0.5">
+                                {acc.name}
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-3 space-y-1">
+                              {/* Password */}
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-8 text-[10px] text-zinc-500">PW:</span>
+                                <span className="font-mono text-[11px] text-zinc-300">
+                                  {!acc.has_password
+                                    ? "—"
+                                    : showPw && sec
+                                    ? sec.password || "—"
+                                    : "••••••••"}
+                                </span>
+                                {acc.has_password && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleReveal(acc.id, "password")}
+                                      className="p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                                      title={showPw ? "Hide" : "Reveal"}
+                                    >
+                                      {showPw ? (
+                                        <EyeOff className="h-3 w-3" />
+                                      ) : (
+                                        <Eye className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopySecret(acc.id, "password")}
+                                      className="p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                                      title="Copy password"
+                                    >
+                                      {copiedKey === `${acc.id}-password` ? (
+                                        <Check className="h-3 w-3 text-emerald-400" />
+                                      ) : (
+                                        <Copy className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                              {/* App Password */}
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-8 text-[10px] text-zinc-500">APP:</span>
+                                <span className="font-mono text-[11px] text-zinc-300">
+                                  {!acc.has_app_password
+                                    ? "—"
+                                    : showApp && sec
+                                    ? sec.app_password || "—"
+                                    : "••••••••"}
+                                </span>
+                                {acc.has_app_password && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleReveal(acc.id, "app_password")}
+                                      className="p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                                      title={showApp ? "Hide" : "Reveal"}
+                                    >
+                                      {showApp ? (
+                                        <EyeOff className="h-3 w-3" />
+                                      ) : (
+                                        <Eye className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopySecret(acc.id, "app_password")}
+                                      className="p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                                      title="Copy app password"
+                                    >
+                                      {copiedKey === `${acc.id}-app_password` ? (
+                                        <Check className="h-3 w-3 text-emerald-400" />
+                                      ) : (
+                                        <Copy className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleMasterForward(acc)}
+                                className={cn(
+                                  "rounded-full px-2.5 py-0.5 text-[11px] font-medium border cursor-pointer transition-colors",
+                                  acc.master_forwarded
+                                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                                    : "border-zinc-700 bg-zinc-800/70 text-zinc-400"
+                                )}
+                              >
+                                {acc.master_forwarded ? "Yes" : "No"}
+                              </button>
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <div className="flex flex-col gap-1 items-start">
+                                <Badge
+                                  variant={
+                                    acc.warmup_stage === "Ready"
+                                      ? "success"
+                                      : acc.warmup_stage === "Quarantine"
+                                      ? "danger"
+                                      : "warning"
+                                  }
+                                >
+                                  {acc.warmup_stage}
+                                </Badge>
+                                <div className="flex items-center gap-1.5 text-[10px] text-zinc-500">
+                                  <span>{ageDays}d old</span>
+                                  {needsWarmup && acc.warmup_stage !== "Quarantine" && (
+                                    <span className="inline-flex items-center gap-0.5 text-amber-400">
+                                      <Flame className="h-2.5 w-2.5" />
+                                      Needs Warm-up
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <div className="flex flex-col gap-1 items-start">
+                                <Badge
+                                  variant={
+                                    acc.health_status === "Active"
+                                      ? "success"
+                                      : acc.health_status === "Bounced"
+                                      ? "warning"
+                                      : "danger"
+                                  }
+                                >
+                                  {acc.health_status}
+                                </Badge>
+                                {acc.bounce_count > 0 && (
+                                  <span className="text-[10px] text-rose-400">
+                                    {acc.bounce_count} bounce{acc.bounce_count > 1 ? "s" : ""}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isDisabled || acc.sent_today <= 0}
+                                  onClick={() => handleRowAction(acc, "decrement")}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <div className="min-w-[48px] text-center font-mono text-xs font-semibold text-zinc-100">
+                                  {acc.sent_today} / {acc.daily_cap}
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isDisabled}
+                                  onClick={() => handleRowAction(acc, "increment")}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-500/40 bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/35 disabled:opacity-35 cursor-pointer"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                              {doneForToday && (
+                                <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Done for today
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="px-3 py-3 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                {acc.health_status === "Active" ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRowAction(acc, "quarantine_bounce")}
+                                      title="Mark Bounced & Quarantine"
+                                      className="p-1.5 rounded-lg text-amber-400 hover:bg-amber-500/15 cursor-pointer"
+                                    >
+                                      <AlertOctagon className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRowAction(acc, "disable")}
+                                      title="Disable & Lock"
+                                      className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+                                    >
+                                      <Ban className="h-4 w-4" />
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRowAction(acc, "reactivate")}
+                                    title="Reactivate Account"
+                                    className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
+                                  >
+                                    <RotateCcw className="h-4 w-4" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(acc)}
+                                  title="Edit"
+                                  className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteAccount(acc.id)}
+                                  title="Delete"
+                                  className="p-1.5 rounded-lg text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Card View */}
+                <div className="lg:hidden p-3 space-y-3">
+                  {group.items.map((acc) => {
+                    const ageDays = daysSince(acc.account_created_date);
+                    const doneForToday =
+                      acc.health_status === "Active" && acc.sent_today >= acc.daily_cap;
+                    const isDisabled = acc.health_status === "Disabled";
+
+                    return (
+                      <Card
+                        key={acc.id}
+                        className={cn(
+                          "p-4 space-y-3 bg-zinc-950/70",
+                          doneForToday && "border-emerald-500/40 bg-emerald-950/15",
+                          isDisabled && "opacity-65"
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-2 py-1 max-w-full">
+                              <span className="text-xs font-semibold font-mono text-indigo-200 truncate">
+                                {acc.email_address}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyEmail(acc.email_address)}
+                                className="text-indigo-300 shrink-0"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <p className="mt-1 text-xs text-zinc-400">{acc.name}</p>
+                          </div>
+                          <Badge
+                            variant={
+                              acc.health_status === "Active"
+                                ? "success"
+                                : acc.health_status === "Bounced"
+                                ? "warning"
+                                : "danger"
+                            }
+                          >
+                            {acc.health_status}
+                          </Badge>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <Badge variant={acc.warmup_stage === "Ready" ? "success" : "warning"}>
+                            {acc.warmup_stage} · {ageDays}d
+                          </Badge>
+                          {doneForToday && <Badge variant="success">Done for today</Badge>}
+                          {acc.bounce_count > 0 && (
+                            <Badge variant="danger">{acc.bounce_count} Bounces</Badge>
+                          )}
+                        </div>
+
+                        {/* Mobile Touch Counter >= 44px */}
+                        <div className="flex items-center justify-between gap-3 pt-1 border-t border-zinc-800/70">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isDisabled || acc.sent_today <= 0}
+                              onClick={() => handleRowAction(acc, "decrement")}
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 disabled:opacity-35"
+                            >
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <span className="min-w-[54px] text-center font-mono text-sm font-bold text-zinc-100">
+                              {acc.sent_today}/{acc.daily_cap}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isDisabled}
+                              onClick={() => handleRowAction(acc, "increment")}
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/40 bg-indigo-600/25 text-indigo-300 disabled:opacity-35"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {acc.has_password && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopySecret(acc.id, "password")}
+                                className="inline-flex h-11 px-3 items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-xs text-zinc-300"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                                PW
+                              </button>
+                            )}
+                            {acc.has_app_password && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopySecret(acc.id, "app_password")}
+                                className="inline-flex h-11 px-3 items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 text-xs text-zinc-300"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                                APP
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(acc)}
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add / Edit Email Account Modal */}
+      <Modal
+        open={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+        title={editingAccount ? "Edit Email Account" : "Add Email Account"}
+        description="Passwords & App Passwords are encrypted server-side before saving."
+        maxWidthClass="max-w-xl"
+      >
+        <form onSubmit={handleSaveAccount} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <Label>Sender Name</Label>
+              <Input
+                required
+                placeholder="e.g. Shahriar Hasan"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Email Address</Label>
+              <Input
+                required
+                type="email"
+                placeholder="shahriar@dynamicbpo.co"
+                value={formEmail}
+                onChange={(e) => setFormEmail(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <Label>
+                Password {editingAccount && "(leave blank to keep current)"}
+              </Label>
+              <Input
+                type="password"
+                placeholder="••••••••••••"
+                value={formPassword}
+                onChange={(e) => setFormPassword(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>
+                App Password {editingAccount && "(leave blank to keep current)"}
+              </Label>
+              <Input
+                type="password"
+                placeholder="xxxx xxxx xxxx xxxx"
+                value={formAppPassword}
+                onChange={(e) => setFormAppPassword(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <Label>Batch (10/group)</Label>
+              <Select
+                value={formBatchId}
+                onChange={(e) => setFormBatchId(e.target.value)}
+              >
+                <option value="auto">Auto-assign (10 per batch)</option>
+                {batches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Warm-up Stage</Label>
+              <Select
+                value={formWarmup}
+                onChange={(e) => handleWarmupChange(e.target.value as WarmupStage)}
+              >
+                <option value="New">New (5/day)</option>
+                <option value="Warming">Warming (10/day)</option>
+                <option value="Ready">Ready (25/day)</option>
+                <option value="Quarantine">Quarantine</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Health Status</Label>
+              <Select
+                value={formHealth}
+                onChange={(e) => setFormHealth(e.target.value as HealthStatus)}
+              >
+                <option value="Active">Active</option>
+                <option value="Bounced">Bounced</option>
+                <option value="Disabled">Disabled</option>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <Label>Daily Cap</Label>
+              <Input
+                type="number"
+                min={0}
+                value={formDailyCap}
+                onChange={(e) => setFormDailyCap(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Account Created Date</Label>
+              <Input
+                type="date"
+                value={formCreatedDate}
+                onChange={(e) => setFormCreatedDate(e.target.value)}
+              />
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-zinc-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formMasterForwarded}
+                  onChange={(e) => setFormMasterForwarded(e.target.checked)}
+                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-indigo-600"
+                />
+                Master Email Forwarded
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <Label>Notes</Label>
+            <Textarea
+              rows={2}
+              placeholder="Registrar, domain, recovery info..."
+              value={formNotes}
+              onChange={(e) => setFormNotes(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+              <ShieldAlert className="h-3.5 w-3.5 text-indigo-400" />
+              AES-256-GCM encrypted at rest
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" onClick={() => setAccountModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving..." : editingAccount ? "Save Changes" : "Add Account"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Batch Modal */}
+      <Modal
+        open={batchModalOpen}
+        onClose={() => setBatchModalOpen(false)}
+        title="Create Email Batch"
+        description="Organize your 150+ accounts into color-coded batches of 10."
+      >
+        <form onSubmit={handleCreateBatch} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Batch Name</Label>
+              <Input
+                required
+                placeholder="Batch 1"
+                value={batchName}
+                onChange={(e) => setBatchName(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Batch Number</Label>
+              <Input
+                required
+                type="number"
+                min={1}
+                value={batchNumber}
+                onChange={(e) => setBatchNumber(e.target.value)}
+              />
+            </div>
+          </div>
+          <div>
+            <Label>Badge Color</Label>
+            <div className="flex flex-wrap gap-2">
+              {BATCH_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setBatchColor(c)}
+                  className={cn(
+                    "h-8 w-8 rounded-full border-2 transition-transform cursor-pointer",
+                    batchColor === c ? "border-white scale-110" : "border-transparent"
+                  )}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setBatchModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Creating..." : "Create Batch"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
