@@ -1420,14 +1420,17 @@ export function EmailVaultClient({
                                     </button>
                                   </>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRowAction(acc, "reactivate")}
-                                    title="Reactivate Account"
-                                    className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
-                                  >
-                                    <RotateCcw className="h-4 w-4" />
-                                  </button>
+                                  <>
+                                    <span className="inline-block h-7 w-7" aria-hidden="true" />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRowAction(acc, "reactivate")}
+                                      title="Reactivate Account"
+                                      className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
+                                    >
+                                      <RotateCcw className="h-4 w-4" />
+                                    </button>
+                                  </>
                                 )}
                                 <button
                                   type="button"
