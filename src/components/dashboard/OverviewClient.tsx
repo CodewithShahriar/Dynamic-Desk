@@ -192,7 +192,22 @@ export function OverviewClient({ data }: { data: OverviewData }) {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4">
+        <Link href="/emails" className="block">
+          <Card className="h-full hover:border-indigo-500/40 transition-colors">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-400">Total Emails</span>
+                <Mail className="h-4 w-4 text-indigo-400" />
+              </div>
+              <div className="mt-2 text-2xl font-bold text-zinc-100">{data.totalAccounts}</div>
+              <p className="mt-2 text-[11px] text-zinc-500">
+                {data.activeAccounts} active in vault
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
+
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
