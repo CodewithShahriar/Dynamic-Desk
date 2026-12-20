@@ -292,15 +292,52 @@ export function EmailVaultClient({
     }
   };
 
-  const handleToggleMasterForward = async (acc: EmailAccountView) => {
+  const handleBatchCounter = async (
+    batchId: string,
+    action: "increment" | "decrement"
+  ) => {
+    try {
+      const res = await fetch(`/api/batches/${batchId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Batch counter update failed");
+      }
+      const data = await res.json();
+      if (data.updatedAccount) {
+        const updated = data.updatedAccount as EmailAccountView;
+        setAccounts((prev) =>
+          prev.map((a) =>
+            a.id === updated.id ? { ...a, sent_today: updated.sent_today } : a
+          )
+        );
+      }
+    } catch (err) {
+      toast({
+        title: "Batch counter error",
+        description: err instanceof Error ? err.message : "Error",
+        type: "error",
+      });
+    }
+  };
+
+  const handleSetMasterForward = async (acc: EmailAccountView, nextVal: boolean) => {
     const res = await fetch(`/api/emails/${acc.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ master_forwarded: !acc.master_forwarded }),
+      body: JSON.stringify({ master_forwarded: nextVal }),
     });
     if (res.ok) {
       const updated = (await res.json()) as EmailAccountView;
       setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      toast({
+        title: `Master Fwd: ${nextVal ? "Yes" : "No"}`,
+        description: acc.email_address,
+        type: "success",
+      });
     }
   };
 
@@ -668,15 +705,37 @@ export function EmailVaultClient({
                     </div>
                   </div>
 
-                  {/* Batch Daily Usage Counter */}
-                  <div className="flex items-center gap-3">
+                  {/* Batch Daily Usage Counter (+1 / -1 at Batch level only) */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {group.id !== "__unassigned__" && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={group.sentToday <= 0}
+                          onClick={() => handleBatchCounter(group.id, "decrement")}
+                          title="Decrease batch counter"
+                          className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950/80 text-zinc-200 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBatchCounter(group.id, "increment")}
+                          title="Log +1 sent for this batch"
+                          className="inline-flex h-10 px-3 sm:h-9 items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-600/25 text-xs font-semibold text-indigo-200 hover:bg-indigo-600/40 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          +1 Batch
+                        </button>
+                      </div>
+                    )}
                     <div className="text-right">
                       <p className="text-[11px] text-zinc-400">Batch Used Today</p>
                       <p className="font-mono text-xs font-bold text-zinc-100">
                         {group.sentToday} / {group.dailyCap} sent ({batchPct}%)
                       </p>
                     </div>
-                    <div className="w-24 h-2 rounded-full bg-zinc-950/80 overflow-hidden border border-zinc-800">
+                    <div className="w-20 sm:w-24 h-2 rounded-full bg-zinc-950/80 overflow-hidden border border-zinc-800">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{ width: `${batchPct}%`, backgroundColor: group.color }}
@@ -692,10 +751,9 @@ export function EmailVaultClient({
                       <tr>
                         <th className="px-4 py-2.5 font-medium">Email ID &amp; Sender</th>
                         <th className="px-3 py-2.5 font-medium">Credentials</th>
-                        <th className="px-3 py-2.5 font-medium">Fwd</th>
+                        <th className="px-3 py-2.5 font-medium">Master Fwd</th>
                         <th className="px-3 py-2.5 font-medium">Warm-up / Age</th>
                         <th className="px-3 py-2.5 font-medium">Health</th>
-                        <th className="px-3 py-2.5 font-medium">Daily Counter</th>
                         <th className="px-3 py-2.5 font-medium text-right">Actions</th>
                       </tr>
                     </thead>
@@ -823,18 +881,25 @@ export function EmailVaultClient({
                             </td>
 
                             <td className="px-3 py-3">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleMasterForward(acc)}
+                              <select
+                                value={acc.master_forwarded ? "yes" : "no"}
+                                onChange={(e) =>
+                                  handleSetMasterForward(acc, e.target.value === "yes")
+                                }
                                 className={cn(
-                                  "rounded-full px-2.5 py-0.5 text-[11px] font-medium border cursor-pointer transition-colors",
+                                  "rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/40 transition-colors",
                                   acc.master_forwarded
-                                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
-                                    : "border-zinc-700 bg-zinc-800/70 text-zinc-400"
+                                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                                    : "border-zinc-700 bg-zinc-900 text-zinc-300"
                                 )}
                               >
-                                {acc.master_forwarded ? "Yes" : "No"}
-                              </button>
+                                <option value="yes" className="bg-zinc-950 text-zinc-100">
+                                  Yes
+                                </option>
+                                <option value="no" className="bg-zinc-950 text-zinc-100">
+                                  No
+                                </option>
+                              </select>
                             </td>
 
                             <td className="px-3 py-3">
@@ -881,36 +946,6 @@ export function EmailVaultClient({
                                   </span>
                                 )}
                               </div>
-                            </td>
-
-                            <td className="px-3 py-3">
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={isDisabled || acc.sent_today <= 0}
-                                  onClick={() => handleRowAction(acc, "decrement")}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
-                                >
-                                  <Minus className="h-3.5 w-3.5" />
-                                </button>
-                                <div className="min-w-[48px] text-center font-mono text-xs font-semibold text-zinc-100">
-                                  {acc.sent_today} / {acc.daily_cap}
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={isDisabled}
-                                  onClick={() => handleRowAction(acc, "increment")}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-500/40 bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/35 disabled:opacity-35 cursor-pointer"
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                              {doneForToday && (
-                                <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Done for today
-                                </div>
-                              )}
                             </td>
 
                             <td className="px-3 py-3 text-right">
@@ -1025,28 +1060,29 @@ export function EmailVaultClient({
                           )}
                         </div>
 
-                        {/* Mobile Touch Counter >= 44px */}
-                        <div className="flex items-center justify-between gap-3 pt-1 border-t border-zinc-800/70">
+                        {/* Mobile Master Fwd Dropdown & Quick Copy/Edit (>= 44px touch targets) */}
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/70">
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isDisabled || acc.sent_today <= 0}
-                              onClick={() => handleRowAction(acc, "decrement")}
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 disabled:opacity-35"
+                            <span className="text-[11px] text-zinc-400">Fwd:</span>
+                            <select
+                              value={acc.master_forwarded ? "yes" : "no"}
+                              onChange={(e) =>
+                                handleSetMasterForward(acc, e.target.value === "yes")
+                              }
+                              className={cn(
+                                "h-11 rounded-xl border px-3 text-xs font-medium",
+                                acc.master_forwarded
+                                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                                  : "border-zinc-700 bg-zinc-900 text-zinc-300"
+                              )}
                             >
-                              <Minus className="h-4 w-4" />
-                            </button>
-                            <span className="min-w-[54px] text-center font-mono text-sm font-bold text-zinc-100">
-                              {acc.sent_today}/{acc.daily_cap}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={isDisabled}
-                              onClick={() => handleRowAction(acc, "increment")}
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/40 bg-indigo-600/25 text-indigo-300 disabled:opacity-35"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
+                              <option value="yes" className="bg-zinc-950 text-zinc-100">
+                                Yes
+                              </option>
+                              <option value="no" className="bg-zinc-950 text-zinc-100">
+                                No
+                              </option>
+                            </select>
                           </div>
 
                           <div className="flex items-center gap-1.5">
