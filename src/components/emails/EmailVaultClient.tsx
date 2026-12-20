@@ -28,7 +28,8 @@ import { Card } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { cn, daysSince, getTodayISO, parseCsv, toCsv } from "@/lib/utils";
+import { cn, daysSince, formatShortDate, getTodayISO, parseCsv, toCsv } from "@/lib/utils";
+import { getBatchFollowUpState, parseBatchCycle } from "@/lib/batch-cycle";
 import type { EmailAccountView, EmailBatch, HealthStatus, WarmupStage } from "@/types/database";
 
 const BATCH_COLORS = [
@@ -51,18 +52,21 @@ export function EmailVaultClient({
   initialAccounts,
   initialBatches,
   yesterdayByBatch = {},
+  initialWarmupCounts = {},
   initialSearch = "",
   openNewOnMount = false,
 }: {
   initialAccounts: EmailAccountView[];
   initialBatches: EmailBatch[];
   yesterdayByBatch?: Record<string, number>;
+  initialWarmupCounts?: Record<string, number>;
   initialSearch?: string;
   openNewOnMount?: boolean;
 }) {
   const { toast } = useToast();
   const [accounts, setAccounts] = React.useState<EmailAccountView[]>(initialAccounts);
   const [batches, setBatches] = React.useState<EmailBatch[]>(initialBatches);
+  const [warmupCounts, setWarmupCounts] = React.useState<Record<string, number>>(initialWarmupCounts);
   const [selectedBatchId, setSelectedBatchId] = React.useState<string>("all");
   const [search, setSearch] = React.useState(initialSearch);
   const [healthFilter, setHealthFilter] = React.useState<string>("all");
@@ -327,6 +331,10 @@ export function EmailVaultClient({
           type: "success",
         });
       }
+      if (data.updatedBatch) {
+        const ub = data.updatedBatch as EmailBatch;
+        setBatches((prev) => prev.map((b) => (b.id === ub.id ? ub : b)));
+      }
     } catch (err) {
       toast({
         title: "Batch counter error",
@@ -335,6 +343,92 @@ export function EmailVaultClient({
       });
     } finally {
       setBatchBusyId(null);
+    }
+  };
+
+  const handleBatchCycleAction = async (
+    batchId: string,
+    action: "complete_fu1" | "skip_fu1" | "complete_fu2" | "reset_cycle"
+  ) => {
+    setBatchBusyId(batchId);
+    try {
+      const res = await fetch(`/api/batches/${batchId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) throw new Error("Failed to update follow-up cycle");
+      const data = await res.json();
+      if (data.updatedBatch) {
+        const ub = data.updatedBatch as EmailBatch;
+        setBatches((prev) => prev.map((b) => (b.id === ub.id ? ub : b)));
+      }
+      const msgMap = {
+        complete_fu1: "1st Follow-up marked Done",
+        skip_fu1: "1st Follow-up skipped (Optional)",
+        complete_fu2: "2nd Follow-up completed! Cycle finished.",
+        reset_cycle: "Batch cycle reset",
+      };
+      toast({ title: msgMap[action], type: "success" });
+    } catch (err) {
+      toast({
+        title: "Follow-up update failed",
+        description: err instanceof Error ? err.message : "Error",
+        type: "error",
+      });
+    } finally {
+      setBatchBusyId(null);
+    }
+  };
+
+  const handleWarmupTick = async (acc: EmailAccountView) => {
+    const res = await fetch(`/api/emails/${acc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "warmup_tick" }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as EmailAccountView;
+      setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      setWarmupCounts((prev) => ({
+        ...prev,
+        [acc.id]: (prev[acc.id] || 0) + 1,
+      }));
+      toast({
+        title: "+1 Warm-up logged",
+        description: `${acc.email_address} (${(warmupCounts[acc.id] || 0) + 1} total)`,
+        type: "success",
+      });
+    }
+  };
+
+  const handlePromoteReady = async (acc: EmailAccountView) => {
+    const res = await fetch(`/api/emails/${acc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "promote_ready" }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as EmailAccountView;
+      setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      toast({
+        title: "Promoted to Ready (25/day)",
+        description: acc.email_address,
+        type: "success",
+      });
+    }
+  };
+
+  const handleStageChange = async (acc: EmailAccountView, stage: WarmupStage) => {
+    const res = await fetch(`/api/emails/${acc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ warmup_stage: stage }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as EmailAccountView;
+      setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      toast({ title: `Stage updated to ${stage}`, type: "success" });
     }
   };
 
@@ -751,6 +845,9 @@ export function EmailVaultClient({
             const batchDone = group.dailyCap > 0 && group.sentToday >= group.dailyCap;
             const usedYesterday = yesterdayByBatch[group.id] || 0;
             const isActiveBatch = group.id !== "__unassigned__" && group.id !== "__disabled__";
+            const batchObj = isActiveBatch ? batchMap.get(group.id) : undefined;
+            const cycle = parseBatchCycle(batchObj?.description);
+            const fuState = getBatchFollowUpState(cycle);
             const restToday = isActiveBatch && usedYesterday > 0 && group.sentToday === 0;
 
             return (
@@ -798,7 +895,9 @@ export function EmailVaultClient({
                         <span className="rounded-full bg-zinc-950/70 border border-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
                           {group.items.length} / 10 emails
                         </span>
-                        {batchDone ? (
+                        {fuState.followUpOnlyToday ? (
+                          <Badge variant="danger">Follow-up Only Today (Sending Locked)</Badge>
+                        ) : batchDone ? (
                           <Badge variant="success">Batch Done</Badge>
                         ) : restToday ? (
                           <Badge variant="warning">Rest Today (Used Yesterday)</Badge>
@@ -806,6 +905,61 @@ export function EmailVaultClient({
                           <Badge variant="success">Ready Today</Badge>
                         ) : null}
                       </div>
+                      {isActiveBatch && fuState.active && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5",
+                              fuState.fu1Due
+                                ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                                : cycle?.fu1_status === "done"
+                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                                : "border-zinc-800 bg-zinc-950/60 text-zinc-400"
+                            )}
+                          >
+                            1st Follow-up (Opt · {formatShortDate(fuState.fu1Date)}):{" "}
+                            <strong className="uppercase">{cycle?.fu1_status}</strong>
+                            {fuState.fu1Due && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleBatchCycleAction(group.id, "complete_fu1")}
+                                  className="ml-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+                                >
+                                  Done
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleBatchCycleAction(group.id, "skip_fu1")}
+                                  className="rounded bg-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200 hover:bg-zinc-600 cursor-pointer"
+                                >
+                                  Skip
+                                </button>
+                              </>
+                            )}
+                          </span>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5",
+                              fuState.fu2Due
+                                ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                                : "border-zinc-800 bg-zinc-950/60 text-zinc-400"
+                            )}
+                          >
+                            2nd Follow-up (Mandatory · {formatShortDate(fuState.fu2Date)}):{" "}
+                            <strong className="uppercase">{cycle?.fu2_status}</strong>
+                            {fuState.fu2Due && (
+                              <button
+                                type="button"
+                                onClick={() => handleBatchCycleAction(group.id, "complete_fu2")}
+                                className="ml-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+                              >
+                                Done
+                              </button>
+                            )}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -847,10 +1001,14 @@ export function EmailVaultClient({
                         </span>
                         <button
                           type="button"
-                          disabled={batchBusyId === group.id}
+                          disabled={batchBusyId === group.id || fuState.followUpOnlyToday}
                           onClick={() => handleBatchCounter(group.id, "increment")}
-                          title="Log +1 sent for this batch"
-                          className="inline-flex h-9 px-3 sm:h-8 items-center gap-1 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-500 active:scale-95 disabled:opacity-50 transition-all cursor-pointer shadow-sm"
+                          title={
+                            fuState.followUpOnlyToday
+                              ? "Follow-up due today — new outreach locked"
+                              : "Log +1 sent for this batch"
+                          }
+                          className="inline-flex h-9 px-3 sm:h-8 items-center gap-1 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-500 active:scale-95 disabled:opacity-40 transition-all cursor-pointer shadow-sm"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>1</span>
@@ -1039,26 +1197,63 @@ export function EmailVaultClient({
                             </td>
 
                             <td className="px-3 py-3">
-                              <div className="flex flex-col gap-1 items-start">
-                                <Badge
-                                  variant={
-                                    acc.warmup_stage === "Ready"
-                                      ? "success"
-                                      : acc.warmup_stage === "Quarantine"
-                                      ? "danger"
-                                      : "warning"
-                                  }
-                                >
-                                  {acc.warmup_stage}
-                                </Badge>
+                              <div className="flex flex-col gap-1.5 items-start">
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    value={acc.warmup_stage}
+                                    onChange={(e) =>
+                                      handleStageChange(acc, e.target.value as WarmupStage)
+                                    }
+                                    className={cn(
+                                      "rounded-lg border px-2 py-0.5 text-[11px] font-medium cursor-pointer focus:outline-none",
+                                      acc.warmup_stage === "Ready"
+                                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                                        : acc.warmup_stage === "Quarantine"
+                                        ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                                        : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                                    )}
+                                  >
+                                    <option value="New" className="bg-zinc-950 text-zinc-100">
+                                      New
+                                    </option>
+                                    <option value="Warming" className="bg-zinc-950 text-zinc-100">
+                                      Warming
+                                    </option>
+                                    <option value="Ready" className="bg-zinc-950 text-zinc-100">
+                                      Ready
+                                    </option>
+                                    <option value="Quarantine" className="bg-zinc-950 text-zinc-100">
+                                      Quarantine
+                                    </option>
+                                  </select>
+                                  {(acc.warmup_stage === "New" || acc.warmup_stage === "Warming") && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleWarmupTick(acc)}
+                                      title="Log +1 Warm-up session"
+                                      className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/30 cursor-pointer"
+                                    >
+                                      +1 Warm
+                                    </button>
+                                  )}
+                                </div>
                                 <div className="flex items-center gap-1.5 text-[10px] text-zinc-500">
                                   <span>{ageDays}d old</span>
-                                  {needsWarmup && acc.warmup_stage !== "Quarantine" && (
-                                    <span className="inline-flex items-center gap-0.5 text-amber-400">
-                                      <Flame className="h-2.5 w-2.5" />
-                                      Needs Warm-up
-                                    </span>
-                                  )}
+                                  <span>·</span>
+                                  <span className="text-zinc-300 font-medium">
+                                    Warmed: {warmupCounts[acc.id] || 0}x
+                                  </span>
+                                  {needsWarmup &&
+                                    acc.warmup_stage !== "Ready" &&
+                                    ((warmupCounts[acc.id] || 0) >= 10 || ageDays >= 14) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePromoteReady(acc)}
+                                        className="rounded bg-emerald-600/25 border border-emerald-500/40 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-600/40 cursor-pointer"
+                                      >
+                                        Promote → Ready
+                                      </button>
+                                    )}
                                 </div>
                               </div>
                             </td>
@@ -1198,8 +1393,17 @@ export function EmailVaultClient({
 
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                           <Badge variant={acc.warmup_stage === "Ready" ? "success" : "warning"}>
-                            {acc.warmup_stage} · {ageDays}d
+                            {acc.warmup_stage} · {ageDays}d · Warmed {warmupCounts[acc.id] || 0}x
                           </Badge>
+                          {(acc.warmup_stage === "New" || acc.warmup_stage === "Warming") && (
+                            <button
+                              type="button"
+                              onClick={() => handleWarmupTick(acc)}
+                              className="inline-flex h-8 items-center rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-[11px] font-semibold text-amber-300"
+                            >
+                              +1 Warm
+                            </button>
+                          )}
                           {doneForToday && <Badge variant="success">Done for today</Badge>}
                           {acc.bounce_count > 0 && (
                             <Badge variant="danger">{acc.bounce_count} Bounces</Badge>

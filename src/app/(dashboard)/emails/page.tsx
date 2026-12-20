@@ -15,7 +15,7 @@ export default async function EmailsPage({
   const today = getTodayISO();
   const yesterday = addDaysISO(-1, today);
 
-  const [accountsRes, batchesRes, logsRes] = await Promise.all([
+  const [accountsRes, batchesRes, logsRes, warmupLogsRes] = await Promise.all([
     supabase.from("email_accounts").select("*").order("created_at", { ascending: true }),
     supabase.from("email_batches").select("*").order("batch_number", { ascending: true }),
     supabase
@@ -23,7 +23,19 @@ export default async function EmailsPage({
       .select("email_account_id, event_type, delta, log_date")
       .gte("log_date", yesterday)
       .lte("log_date", today),
+    supabase
+      .from("email_health_logs")
+      .select("email_account_id, delta")
+      .eq("event_type", "warmup_updated"),
   ]);
+
+  const warmupCountByAccount: Record<string, number> = {};
+  for (const w of warmupLogsRes.data ?? []) {
+    if (w.delta > 0) {
+      warmupCountByAccount[w.email_account_id] =
+        (warmupCountByAccount[w.email_account_id] || 0) + w.delta;
+    }
+  }
 
   const rawAccounts = (accountsRes.data ?? []) as EmailAccount[];
   const accountBatchMap = new Map<string, string>();
@@ -89,6 +101,7 @@ export default async function EmailsPage({
       initialAccounts={initialAccounts}
       initialBatches={(batchesRes.data ?? []) as EmailBatch[]}
       yesterdayByBatch={yesterdayByBatch}
+      initialWarmupCounts={warmupCountByAccount}
       initialSearch={params.q || ""}
       openNewOnMount={params.action === "new"}
     />

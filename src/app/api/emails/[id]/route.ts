@@ -74,6 +74,14 @@ export async function PATCH(
         updates.batch_id = openBatch.id;
       }
     }
+  } else if (body.action === "warmup_tick") {
+    updates.warmup_stage = current.warmup_stage === "New" ? "Warming" : current.warmup_stage;
+    if (current.warmup_stage === "New" && current.daily_cap < 10) {
+      updates.daily_cap = 10;
+    }
+  } else if (body.action === "promote_ready") {
+    updates.warmup_stage = "Ready";
+    updates.daily_cap = Math.max(current.daily_cap, 25);
   } else {
     if (body.name !== undefined) updates.name = String(body.name).trim();
     if (body.email_address !== undefined)
@@ -81,7 +89,20 @@ export async function PATCH(
     if (body.batch_id !== undefined) updates.batch_id = body.batch_id || null;
     if (body.master_forwarded !== undefined)
       updates.master_forwarded = Boolean(body.master_forwarded);
-    if (body.warmup_stage !== undefined) updates.warmup_stage = body.warmup_stage;
+    if (body.warmup_stage !== undefined) {
+      updates.warmup_stage = body.warmup_stage;
+      if (body.daily_cap === undefined) {
+        const capMap: Record<string, number> = {
+          New: 5,
+          Warming: 10,
+          Ready: 25,
+          Quarantine: 3,
+        };
+        if (capMap[body.warmup_stage]) {
+          updates.daily_cap = capMap[body.warmup_stage];
+        }
+      }
+    }
     if (body.health_status !== undefined) updates.health_status = body.health_status;
     if (body.account_created_date !== undefined)
       updates.account_created_date = body.account_created_date;
@@ -123,6 +144,8 @@ export async function PATCH(
       },
       disable: { event_type: "disabled", delta: 0, note: "Account disabled & locked" },
       reactivate: { event_type: "reactivated", delta: 0, note: "Account reactivated" },
+      warmup_tick: { event_type: "warmup_updated", delta: 1, note: "Warm-up session logged (+1)" },
+      promote_ready: { event_type: "warmup_updated", delta: 0, note: "Promoted to Ready (25/day)" },
     };
     const logMeta = eventMap[body.action];
     if (logMeta) {

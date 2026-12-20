@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getTodayISO } from "@/lib/utils";
-import type { EmailAccount } from "@/types/database";
+import {
+  getBatchFollowUpState,
+  parseBatchCycle,
+  serializeBatchCycle,
+} from "@/lib/batch-cycle";
+import type { EmailAccount, EmailBatch } from "@/types/database";
 
 export async function PATCH(
   request: Request,
@@ -18,21 +23,86 @@ export async function PATCH(
   }
 
   const body = await request.json();
+  const today = getTodayISO();
 
-  if (body.action === "increment" || body.action === "decrement") {
-    const today = getTodayISO();
-    const { data: accounts, error: accErr } = await supabase
-      .from("email_accounts")
+  // Handle Follow-up Cycle actions
+  if (
+    body.action === "complete_fu1" ||
+    body.action === "skip_fu1" ||
+    body.action === "complete_fu2" ||
+    body.action === "reset_cycle"
+  ) {
+    const { data: batchRow, error: bErr } = await supabase
+      .from("email_batches")
       .select("*")
-      .eq("batch_id", id)
-      .eq("health_status", "Active")
-      .order("created_at", { ascending: true });
+      .eq("id", id)
+      .single();
 
-    if (accErr) {
-      return NextResponse.json({ error: accErr.message }, { status: 500 });
+    if (bErr || !batchRow) {
+      return NextResponse.json({ error: "Batch not found" }, { status: 404 });
     }
 
-    const activeList = (accounts ?? []) as EmailAccount[];
+    const batch = batchRow as EmailBatch;
+    const currentCycle = parseBatchCycle(batch.description);
+
+    let nextCycle = currentCycle;
+    if (body.action === "reset_cycle") {
+      nextCycle = null;
+    } else if (currentCycle) {
+      if (body.action === "complete_fu1") {
+        nextCycle = { ...currentCycle, fu1_status: "done" };
+      } else if (body.action === "skip_fu1") {
+        nextCycle = { ...currentCycle, fu1_status: "skipped" };
+      } else if (body.action === "complete_fu2") {
+        nextCycle = { ...currentCycle, fu2_status: "done" };
+      }
+    }
+
+    const nextDesc = serializeBatchCycle(batch.description, nextCycle);
+    const { data: updatedBatch, error: uErr } = await supabase
+      .from("email_batches")
+      .update({ description: nextDesc || null })
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (uErr) {
+      return NextResponse.json({ error: uErr.message }, { status: 400 });
+    }
+
+    return NextResponse.json({ updatedBatch });
+  }
+
+  if (body.action === "increment" || body.action === "decrement") {
+    const [batchRes, accountsRes] = await Promise.all([
+      supabase.from("email_batches").select("*").eq("id", id).single(),
+      supabase
+        .from("email_accounts")
+        .select("*")
+        .eq("batch_id", id)
+        .eq("health_status", "Active")
+        .order("created_at", { ascending: true }),
+    ]);
+
+    if (accountsRes.error) {
+      return NextResponse.json({ error: accountsRes.error.message }, { status: 500 });
+    }
+
+    const batch = batchRes.data as EmailBatch | null;
+    const currentCycle = parseBatchCycle(batch?.description);
+    const fuState = getBatchFollowUpState(currentCycle, today);
+
+    if (body.action === "increment" && fuState.followUpOnlyToday) {
+      return NextResponse.json(
+        {
+          error:
+            "Follow-up Only Today! Complete or skip the due follow-up before sending new emails from this batch.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const activeList = (accountsRes.data ?? []) as EmailAccount[];
     if (activeList.length === 0) {
       return NextResponse.json(
         { error: "No active accounts in this batch." },
@@ -69,7 +139,24 @@ export async function PATCH(
         note: "Batch counter +1",
       });
 
-      return NextResponse.json({ updatedAccount: updated });
+      // Start a 7-day follow-up cycle if none is active
+      let updatedBatch = batch;
+      if (batch && !fuState.active) {
+        const newCycle = {
+          campaign_date: today,
+          fu1_status: "pending" as const,
+          fu2_status: "pending" as const,
+        };
+        const { data: bUpd } = await supabase
+          .from("email_batches")
+          .update({ description: serializeBatchCycle(batch.description, newCycle) })
+          .eq("id", id)
+          .select("*")
+          .single();
+        if (bUpd) updatedBatch = bUpd as EmailBatch;
+      }
+
+      return NextResponse.json({ updatedAccount: updated, updatedBatch });
     } else {
       const target = [...activeList]
         .reverse()
