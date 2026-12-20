@@ -1120,15 +1120,15 @@ export function EmailVaultClient({
 
                 {/* Desktop Spreadsheet Table */}
                 <div className="hidden lg:block overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full table-fixed text-left text-xs">
                     <thead className="border-b border-zinc-800/80 bg-zinc-950/50 text-zinc-400">
                       <tr>
-                        <th className="px-4 py-2.5 font-medium">Email ID &amp; Sender</th>
-                        <th className="px-3 py-2.5 font-medium">Credentials</th>
-                        <th className="px-3 py-2.5 font-medium">Master Fwd</th>
-                        <th className="px-3 py-2.5 font-medium">Warm-up / Age</th>
-                        <th className="px-3 py-2.5 font-medium">Health</th>
-                        <th className="px-3 py-2.5 font-medium text-right">Actions</th>
+                        <th className="w-[29%] px-4 py-2.5 font-medium">Email ID &amp; Sender</th>
+                        <th className="w-[17%] px-3 py-2.5 font-medium">Credentials</th>
+                        <th className="w-[10%] px-3 py-2.5 font-medium">Master Fwd</th>
+                        <th className="w-[16%] px-3 py-2.5 font-medium">Warm-up / Age</th>
+                        <th className="w-[12%] px-3 py-2.5 font-medium">Health</th>
+                        <th className="w-[16%] px-3 py-2.5 font-medium text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800/60">
@@ -1398,7 +1398,7 @@ export function EmailVaultClient({
                                   className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
                                 >
                                   <CalendarCheck className="h-3.5 w-3.5" />
-                                  +1 Appt
+                                  Appt
                                 </button>
                                 {acc.health_status === "Active" ? (
                                   <>
@@ -1535,7 +1535,7 @@ export function EmailVaultClient({
                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-300"
                           >
                             <CalendarCheck className="h-3 w-3" />
-                            +1 Appt
+                            Appt
                           </button>
                           {doneForToday && <Badge variant="success">Done for today</Badge>}
                           {acc.bounce_count > 0 && (
