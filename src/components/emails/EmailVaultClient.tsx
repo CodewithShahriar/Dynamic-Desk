@@ -1253,6 +1253,12 @@ export function EmailVaultClient({
                               setDraggingId(null);
                               setDragOverBatchId(null);
                             }}
+                            style={{
+                              backgroundColor:
+                                !doneForToday && !isDisabled
+                                  ? `${group.color}0c`
+                                  : undefined,
+                            }}
                             className={cn(
                               "transition-colors hover:bg-zinc-900/70",
                               doneForToday && "bg-emerald-950/20",
@@ -1590,6 +1596,12 @@ export function EmailVaultClient({
                         onDragEnd={() => {
                           setDraggingId(null);
                           setDragOverBatchId(null);
+                        }}
+                        style={{
+                          backgroundColor:
+                            !doneForToday && !isDisabled
+                              ? `${group.color}0c`
+                              : undefined,
                         }}
                         className={cn(
                           "p-4 space-y-3 bg-zinc-950/70",
