@@ -97,6 +97,49 @@ export function EmailVaultClient({
   const [batchBusyId, setBatchBusyId] = React.useState<string | null>(null);
   const [draggingId, setDraggingId] = React.useState<string | null>(null);
   const [dragOverBatchId, setDragOverBatchId] = React.useState<string | null>(null);
+  const [copiedEmails, setCopiedEmails] = React.useState<Record<string, number>>({});
+  const [nowTs, setNowTs] = React.useState<number>(() => Date.now());
+
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem("dynamic_desk_copied_emails");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, number>;
+        const now = Date.now();
+        const active: Record<string, number> = {};
+        for (const [k, exp] of Object.entries(parsed)) {
+          if (exp > now) active[k] = exp;
+        }
+        setCopiedEmails(active);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setNowTs(now);
+      setCopiedEmails((prev) => {
+        const next: Record<string, number> = {};
+        let changed = false;
+        for (const [k, exp] of Object.entries(prev)) {
+          if (exp > now) next[k] = exp;
+          else changed = true;
+        }
+        if (changed) {
+          try {
+            localStorage.setItem("dynamic_desk_copied_emails", JSON.stringify(next));
+          } catch {
+            // Ignore
+          }
+          return next;
+        }
+        return prev;
+      });
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, []);
 
   // Account Form state
   const [formName, setFormName] = React.useState("");
@@ -204,9 +247,20 @@ export function EmailVaultClient({
     setTimeout(() => setCopiedKey(null), 1500);
   };
 
-  const handleCopyEmail = async (email: string) => {
+  const handleCopyEmail = async (id: string, email: string) => {
     await navigator.clipboard.writeText(email);
-    toast({ title: "Email copied", description: email, type: "success" });
+    const expiresAt = Date.now() + 60 * 60 * 1000; // 1 hour
+    setNowTs(Date.now());
+    setCopiedEmails((prev) => {
+      const next = { ...prev, [id]: expiresAt };
+      try {
+        localStorage.setItem("dynamic_desk_copied_emails", JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+    toast({ title: "Email copied (marked for 1h)", description: email, type: "success" });
   };
 
   const handleSaveAccount = async (e: React.FormEvent) => {
@@ -1171,6 +1225,7 @@ export function EmailVaultClient({
                         const sec = revealed[acc.id];
                         const showPw = visiblePasswordIds[acc.id];
                         const showApp = visibleAppPassIds[acc.id];
+                        const isCopiedRecently = (copiedEmails[acc.id] || 0) > nowTs;
 
                         return (
                           <tr
@@ -1200,15 +1255,32 @@ export function EmailVaultClient({
                                   <GripVertical className="h-4 w-4" />
                                 </span>
                                 <div>
-                                  <div className="inline-flex items-center gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1">
-                                    <span className="font-mono text-[13px] font-semibold text-indigo-200">
+                                  <div
+                                    className={cn(
+                                      "inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 transition-colors",
+                                      isCopiedRecently
+                                        ? "border-rose-500/60 bg-rose-500/20"
+                                        : "border-indigo-500/25 bg-indigo-500/10"
+                                    )}
+                                  >
+                                    <span
+                                      className={cn(
+                                        "font-mono text-[13px] font-semibold",
+                                        isCopiedRecently ? "text-rose-200" : "text-indigo-200"
+                                      )}
+                                    >
                                       {acc.email_address}
                                     </span>
                                     <button
                                       type="button"
-                                      onClick={() => handleCopyEmail(acc.email_address)}
+                                      onClick={() => handleCopyEmail(acc.id, acc.email_address)}
                                       title="Copy email"
-                                      className="text-indigo-300/70 hover:text-white cursor-pointer"
+                                      className={cn(
+                                        "cursor-pointer",
+                                        isCopiedRecently
+                                          ? "text-rose-300 hover:text-white"
+                                          : "text-indigo-300/70 hover:text-white"
+                                      )}
                                     >
                                       <Copy className="h-3.5 w-3.5" />
                                     </button>
@@ -1491,6 +1563,7 @@ export function EmailVaultClient({
                     const doneForToday =
                       acc.health_status === "Active" && acc.sent_today >= acc.daily_cap;
                     const isDisabled = acc.health_status === "Disabled";
+                    const isCopiedRecently = (copiedEmails[acc.id] || 0) > nowTs;
 
                     return (
                       <Card
@@ -1513,14 +1586,29 @@ export function EmailVaultClient({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-2 py-1 max-w-full">
-                              <span className="text-xs font-semibold font-mono text-indigo-200 truncate">
+                            <div
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 max-w-full transition-colors",
+                                isCopiedRecently
+                                  ? "border-rose-500/60 bg-rose-500/20"
+                                  : "border-indigo-500/25 bg-indigo-500/10"
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  "text-xs font-semibold font-mono truncate",
+                                  isCopiedRecently ? "text-rose-200" : "text-indigo-200"
+                                )}
+                              >
                                 {acc.email_address}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => handleCopyEmail(acc.email_address)}
-                                className="text-indigo-300 shrink-0"
+                                onClick={() => handleCopyEmail(acc.id, acc.email_address)}
+                                className={cn(
+                                  "shrink-0",
+                                  isCopiedRecently ? "text-rose-300" : "text-indigo-300"
+                                )}
                               >
                                 <Copy className="h-3.5 w-3.5" />
                               </button>
