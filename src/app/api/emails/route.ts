@@ -78,18 +78,22 @@ export async function POST(request: Request) {
   // Support both single insert and bulk CSV array
   const items = Array.isArray(body) ? body : [body];
 
-  // Fetch existing batches and account counts for auto-assignment (10 per batch)
+  // Fetch existing batches and accounts for auto-assignment & duplicate skipping
   const [batchesRes, existingAccRes] = await Promise.all([
     supabase.from("email_batches").select("*").order("batch_number", { ascending: true }),
-    supabase.from("email_accounts").select("id, batch_id"),
+    supabase.from("email_accounts").select("id, batch_id, email_address"),
   ]);
 
   const batches: EmailBatch[] = (batchesRes.data ?? []) as EmailBatch[];
   const batchCounts = new Map<string, number>();
+  const existingEmailSet = new Set<string>();
   for (const b of batches) batchCounts.set(b.id, 0);
   for (const acc of existingAccRes.data ?? []) {
     if (acc.batch_id) {
       batchCounts.set(acc.batch_id, (batchCounts.get(acc.batch_id) || 0) + 1);
+    }
+    if (acc.email_address) {
+      existingEmailSet.add(acc.email_address.trim().toLowerCase());
     }
   }
 
@@ -124,8 +128,24 @@ export async function POST(request: Request) {
     return null;
   };
 
+  const isBulk = Array.isArray(body);
+  let skippedCount = 0;
   const records = [];
+
   for (const item of items) {
+    const normalizedEmail = String(item.email_address || "").trim().toLowerCase();
+    if (!normalizedEmail || existingEmailSet.has(normalizedEmail)) {
+      if (!isBulk) {
+        return NextResponse.json(
+          { error: "This email address already exists in your vault." },
+          { status: 400 }
+        );
+      }
+      skippedCount++;
+      continue;
+    }
+    existingEmailSet.add(normalizedEmail);
+
     const warmupStage = item.warmup_stage || "New";
     const defaultCap = warmupStage === "New" ? 5 : warmupStage === "Warming" ? 10 : 25;
     let resolvedBatchId: string | null =
@@ -138,7 +158,7 @@ export async function POST(request: Request) {
       user_id: user.id,
       batch_id: resolvedBatchId,
       name: String(item.name || "").trim(),
-      email_address: String(item.email_address || "").trim().toLowerCase(),
+      email_address: normalizedEmail,
       password_encrypted: item.password ? encryptSecret(String(item.password)) : "",
       app_password_encrypted: item.app_password ? encryptSecret(String(item.app_password)) : "",
       master_forwarded: Boolean(item.master_forwarded),
@@ -156,6 +176,10 @@ export async function POST(request: Request) {
     });
   }
 
+  if (records.length === 0) {
+    return NextResponse.json({ inserted: [], skippedCount }, { status: 201 });
+  }
+
   const { data, error } = await supabase
     .from("email_accounts")
     .insert(records)
@@ -166,5 +190,8 @@ export async function POST(request: Request) {
   }
 
   const views = (data || []).map((row) => toView(row as EmailAccount, today));
-  return NextResponse.json(Array.isArray(body) ? views : views[0], { status: 201 });
+  return NextResponse.json(
+    isBulk ? { inserted: views, skippedCount } : views[0],
+    { status: 201 }
+  );
 }

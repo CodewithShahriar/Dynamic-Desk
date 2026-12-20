@@ -672,13 +672,22 @@ export function EmailVaultClient({
     });
 
     if (res.ok) {
-      const inserted = (await res.json()) as EmailAccountView[];
-      setAccounts((prev) => [...prev, ...inserted]);
-      const batchesRes = await fetch("/api/batches");
-      if (batchesRes.ok) {
-        setBatches((await batchesRes.json()) as EmailBatch[]);
+      const result = await res.json();
+      const inserted = (Array.isArray(result) ? result : result.inserted || []) as EmailAccountView[];
+      const skippedCount = Array.isArray(result) ? 0 : Number(result.skippedCount || 0);
+      if (inserted.length > 0) {
+        setAccounts((prev) => [...prev, ...inserted]);
+        const batchesRes = await fetch("/api/batches");
+        if (batchesRes.ok) {
+          setBatches((await batchesRes.json()) as EmailBatch[]);
+        }
       }
-      toast({ title: `Imported ${inserted.length} accounts`, type: "success" });
+      toast({
+        title: `Imported ${inserted.length} accounts`,
+        description:
+          skippedCount > 0 ? `${skippedCount} duplicate emails skipped.` : undefined,
+        type: inserted.length > 0 ? "success" : "warning",
+      });
     } else {
       const err = await res.json();
       toast({ title: "Import failed", description: err.error, type: "error" });
