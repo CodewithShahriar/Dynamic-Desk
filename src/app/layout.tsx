@@ -3,7 +3,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
 
 export const metadata: Metadata = {
-  title: "Dynamic Desk | Dynamic BPO Workspace",
+  title: "Dynamic Desk | Cold Email & Social Ops",
   description:
     "All-in-one workspace for managing 150+ cold email accounts, leads, templates, social media planning, and SOP notes.",
 };

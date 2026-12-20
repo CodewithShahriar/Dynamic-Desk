@@ -80,7 +80,7 @@ export async function PATCH(
     return NextResponse.json({ updatedBatch });
   }
 
-  if (body.action === "increment" || body.action === "decrement") {
+  if (body.action === "increment" || body.action === "decrement" || body.action === "set_total") {
     const [batchRes, accountsRes] = await Promise.all([
       supabase.from("email_batches").select("*").eq("id", id).single(),
       supabase
@@ -99,7 +99,10 @@ export async function PATCH(
     const currentCycle = parseBatchCycle(batch?.description);
     const fuState = getBatchFollowUpState(currentCycle, today);
 
-    if (body.action === "increment" && fuState.followUpOnlyToday) {
+    if (
+      (body.action === "increment" || (body.action === "set_total" && Number(body.total) > 0)) &&
+      fuState.followUpOnlyToday
+    ) {
       return NextResponse.json(
         {
           error:
@@ -115,6 +118,64 @@ export async function PATCH(
         { error: "No active accounts in this batch." },
         { status: 400 }
       );
+    }
+
+    if (body.action === "set_total") {
+      const targetTotal = Math.max(0, Math.floor(Number(body.total) || 0));
+      let remaining = targetTotal;
+      const updatedAccounts: EmailAccount[] = [];
+      const currentTotal = activeList.reduce(
+        (s, a) => s + (a.last_sent_date === today ? a.sent_today : 0),
+        0
+      );
+
+      for (let i = 0; i < activeList.length; i++) {
+        const acc = activeList[i];
+        let assigned = 0;
+        if (i === activeList.length - 1) {
+          assigned = remaining;
+        } else {
+          assigned = Math.min(remaining, Math.max(0, acc.daily_cap));
+          remaining -= assigned;
+        }
+        const { data: upd } = await supabase
+          .from("email_accounts")
+          .update({ sent_today: assigned, last_sent_date: today })
+          .eq("id", acc.id)
+          .select("*")
+          .single();
+        if (upd) updatedAccounts.push(upd as EmailAccount);
+      }
+
+      const delta = targetTotal - currentTotal;
+      if (delta !== 0) {
+        await supabase.from("email_health_logs").insert({
+          user_id: user.id,
+          email_account_id: activeList[0].id,
+          event_type: delta > 0 ? "sent" : "decremented",
+          delta,
+          log_date: today,
+          note: `Manual batch total set to ${targetTotal}`,
+        });
+      }
+
+      let updatedBatch = batch;
+      if (targetTotal > 0 && batch && !fuState.active) {
+        const newCycle = {
+          campaign_date: today,
+          fu1_status: "pending" as const,
+          fu2_status: "pending" as const,
+        };
+        const { data: bUpd } = await supabase
+          .from("email_batches")
+          .update({ description: serializeBatchCycle(batch.description, newCycle) })
+          .eq("id", id)
+          .select("*")
+          .single();
+        if (bUpd) updatedBatch = bUpd as EmailBatch;
+      }
+
+      return NextResponse.json({ updatedAccounts, updatedBatch });
     }
 
     if (body.action === "increment") {

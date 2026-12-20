@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
+const NIL_UUID = "00000000-0000-0000-0000-000000000000";
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -30,7 +32,7 @@ export async function POST(request: Request) {
     const { error: leadsErr } = await supabase
       .from("leads")
       .delete()
-      .eq("user_id", user.id);
+      .neq("id", NIL_UUID);
     if (leadsErr) return NextResponse.json({ error: leadsErr.message }, { status: 400 });
     return NextResponse.json({ ok: true, scope: "leads" });
   }
@@ -39,25 +41,25 @@ export async function POST(request: Request) {
     const { error: logsErr } = await supabase
       .from("email_health_logs")
       .delete()
-      .eq("user_id", user.id);
+      .neq("id", NIL_UUID);
     if (logsErr) return NextResponse.json({ error: logsErr.message }, { status: 400 });
 
     const { error: accErr } = await supabase
       .from("email_accounts")
       .delete()
-      .eq("user_id", user.id);
+      .neq("id", NIL_UUID);
     if (accErr) return NextResponse.json({ error: accErr.message }, { status: 400 });
 
     const { error: batchErr } = await supabase
       .from("email_batches")
       .delete()
-      .eq("user_id", user.id);
+      .neq("id", NIL_UUID);
     if (batchErr) return NextResponse.json({ error: batchErr.message }, { status: 400 });
 
     return NextResponse.json({ ok: true, scope: "emails" });
   }
 
-  // Factory reset: delete all workspace tables in dependency-safe order
+  // Factory reset: delete all shared workspace tables in dependency-safe order
   const tables = [
     "email_health_logs",
     "template_usage_logs",
@@ -71,7 +73,7 @@ export async function POST(request: Request) {
   ];
 
   for (const table of tables) {
-    const { error } = await supabase.from(table).delete().eq("user_id", user.id);
+    const { error } = await supabase.from(table).delete().neq("id", NIL_UUID);
     if (error) {
       return NextResponse.json(
         { error: `Failed to clear ${table}: ${error.message}` },

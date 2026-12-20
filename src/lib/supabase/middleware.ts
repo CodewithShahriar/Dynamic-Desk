@@ -38,8 +38,16 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isLoginRoute = pathname.startsWith("/login");
-  const isAuthCallback = pathname.startsWith("/auth");
+  const isAuthCallback = pathname.startsWith("/auth") || pathname.startsWith("/api/auth");
   const isApiRoute = pathname.startsWith("/api");
+
+  // If Supabase redirected to /?code=... (e.g. Site URL fallback), forward the code to /auth/callback
+  const authCode = request.nextUrl.searchParams.get("code");
+  if (!user && authCode && !isAuthCallback) {
+    const cbUrl = request.nextUrl.clone();
+    cbUrl.pathname = "/auth/callback";
+    return NextResponse.redirect(cbUrl);
+  }
 
   if (!user && !isLoginRoute && !isAuthCallback) {
     if (isApiRoute) {

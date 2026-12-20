@@ -172,7 +172,7 @@ export function EmailVaultClient({
     setFormWarmup("New");
     setFormHealth("Active");
     setFormCreatedDate(getTodayISO());
-    setFormDailyCap("5");
+    setFormDailyCap("2");
     setFormNotes("");
     setAccountModalOpen(true);
   };
@@ -193,14 +193,14 @@ export function EmailVaultClient({
     setAccountModalOpen(true);
   };
 
-  const handleWarmupChange = (stage: WarmupStage) => {
-    setFormWarmup(stage);
-    if (!editingAccount) {
-      if (stage === "New") setFormDailyCap("5");
-      else if (stage === "Warming") setFormDailyCap("10");
-      else if (stage === "Ready") setFormDailyCap("25");
-      else if (stage === "Quarantine") setFormDailyCap("3");
-    }
+  const handleWarmupChange = (stage: string) => {
+    const isSuper = stage === "Super";
+    setFormWarmup((isSuper ? "Ready" : stage) as WarmupStage);
+    if (stage === "New") setFormDailyCap("2");
+    else if (stage === "Warming") setFormDailyCap("5");
+    else if (stage === "Ready") setFormDailyCap("10");
+    else if (stage === "Super") setFormDailyCap("15");
+    else if (stage === "Quarantine") setFormDailyCap("2");
   };
 
   const fetchSecrets = async (id: string): Promise<RevealedSecrets | null> => {
@@ -368,47 +368,129 @@ export function EmailVaultClient({
     }
   };
 
-  const handleBatchCounter = async (
+  const handleBatchCounter = (
     batchId: string,
     action: "increment" | "decrement"
   ) => {
-    if (batchBusyId === batchId) return;
-    setBatchBusyId(batchId);
+    const batchObj = batchMap.get(batchId);
+    const fuState = getBatchFollowUpState(parseBatchCycle(batchObj?.description));
+    if (action === "increment" && fuState.followUpOnlyToday) {
+      toast({
+        title: "Follow-up Only Today",
+        description: "Complete or skip the due follow-up before sending new emails.",
+        type: "warning",
+      });
+      return;
+    }
+
+    // Instant Optimistic UI Update (0ms lag, supports rapid clicking)
+    setAccounts((prev) => {
+      const batchActive = prev.filter(
+        (a) => a.batch_id === batchId && a.health_status === "Active"
+      );
+      if (batchActive.length === 0) return prev;
+
+      if (action === "increment") {
+        const target =
+          batchActive.find((a) => a.sent_today < a.daily_cap) || batchActive[0];
+        return prev.map((a) =>
+          a.id === target.id ? { ...a, sent_today: a.sent_today + 1 } : a
+        );
+      } else {
+        const target = [...batchActive].reverse().find((a) => a.sent_today > 0);
+        if (!target) return prev;
+        return prev.map((a) =>
+          a.id === target.id ? { ...a, sent_today: Math.max(0, a.sent_today - 1) } : a
+        );
+      }
+    });
+
+    // Fire-and-forget server sync without blocking UI
+    fetch(`/api/batches/${batchId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.json();
+          toast({
+            title: "Batch counter error",
+            description: err.error || "Sync failed",
+            type: "error",
+          });
+          return;
+        }
+        const data = await res.json();
+        if (data.updatedBatch) {
+          const ub = data.updatedBatch as EmailBatch;
+          setBatches((prev) => prev.map((b) => (b.id === ub.id ? ub : b)));
+        }
+      })
+      .catch(() => {
+        toast({ title: "Network error syncing counter", type: "error" });
+      });
+  };
+
+  const handleBatchSetTotal = async (batchId: string, nextTotal: number) => {
+    const safeTotal = Math.max(0, Math.floor(nextTotal || 0));
+    const batchObj = batchMap.get(batchId);
+    const fuState = getBatchFollowUpState(parseBatchCycle(batchObj?.description));
+    if (safeTotal > 0 && fuState.followUpOnlyToday) {
+      toast({
+        title: "Follow-up Only Today",
+        description: "Complete or skip the due follow-up before sending new emails.",
+        type: "warning",
+      });
+      return;
+    }
+
+    // Optimistic distribution across active accounts in batch
+    setAccounts((prev) => {
+      const batchActive = prev.filter(
+        (a) => a.batch_id === batchId && a.health_status === "Active"
+      );
+      if (batchActive.length === 0) return prev;
+
+      let remaining = safeTotal;
+      const updatesMap = new Map<string, number>();
+      for (let i = 0; i < batchActive.length; i++) {
+        const acc = batchActive[i];
+        const assigned =
+          i === batchActive.length - 1
+            ? remaining
+            : Math.min(remaining, Math.max(0, acc.daily_cap));
+        remaining -= assigned;
+        updatesMap.set(acc.id, assigned);
+      }
+
+      return prev.map((a) =>
+        updatesMap.has(a.id) ? { ...a, sent_today: updatesMap.get(a.id)! } : a
+      );
+    });
+
     try {
       const res = await fetch(`/api/batches/${batchId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action: "set_total", total: safeTotal }),
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || "Batch counter update failed");
+        throw new Error(err.error || "Failed to set batch counter");
       }
       const data = await res.json();
-      if (data.updatedAccount) {
-        const updated = data.updatedAccount as EmailAccountView;
-        setAccounts((prev) =>
-          prev.map((a) =>
-            a.id === updated.id ? { ...a, sent_today: updated.sent_today } : a
-          )
-        );
-        toast({
-          title: action === "increment" ? "Logged +1 email sent" : "Adjusted -1 email",
-          type: "success",
-        });
-      }
       if (data.updatedBatch) {
         const ub = data.updatedBatch as EmailBatch;
         setBatches((prev) => prev.map((b) => (b.id === ub.id ? ub : b)));
       }
+      toast({ title: `Batch counter set to ${safeTotal}`, type: "success" });
     } catch (err) {
       toast({
         title: "Batch counter error",
         description: err instanceof Error ? err.message : "Error",
         type: "error",
       });
-    } finally {
-      setBatchBusyId(null);
     }
   };
 
@@ -654,7 +736,13 @@ export function EmailVaultClient({
             ? r.health_status
             : "Active") as HealthStatus,
           account_created_date: r.account_created_date || getTodayISO(),
-          daily_cap: r.daily_cap ? Number(r.daily_cap) : warmupStage === "Ready" ? 25 : 5,
+          daily_cap: r.daily_cap
+            ? Number(r.daily_cap)
+            : warmupStage === "Ready"
+            ? 10
+            : warmupStage === "Warming"
+            ? 5
+            : 2,
           notes: r.notes || "",
         };
       })
@@ -1184,26 +1272,42 @@ export function EmailVaultClient({
                       <div className="inline-flex items-center rounded-xl border border-zinc-700/80 bg-zinc-950/90 p-1 shadow-inner">
                         <button
                           type="button"
-                          disabled={group.sentToday <= 0 || batchBusyId === group.id}
+                          disabled={group.sentToday <= 0}
                           onClick={() => handleBatchCounter(group.id, "decrement")}
                           title="Decrease batch counter by 1"
-                          className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white active:scale-95 disabled:opacity-35 transition-all cursor-pointer"
+                          className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white active:scale-95 disabled:opacity-35 transition-transform cursor-pointer"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
-                        <span className="px-2.5 font-mono text-xs font-semibold text-zinc-200 select-none">
-                          {batchBusyId === group.id ? "..." : group.sentToday}
-                        </span>
+                        <input
+                          key={`${group.id}-${group.sentToday}`}
+                          type="number"
+                          min={0}
+                          defaultValue={group.sentToday}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          onBlur={(e) => {
+                            const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                            if (val !== group.sentToday) {
+                              handleBatchSetTotal(group.id, val);
+                            }
+                          }}
+                          title="Type number manually & press Enter"
+                          className="w-12 bg-transparent text-center font-mono text-xs font-semibold text-zinc-100 focus:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-yellow-400/60 rounded py-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
                         <button
                           type="button"
-                          disabled={batchBusyId === group.id || fuState.followUpOnlyToday}
+                          disabled={fuState.followUpOnlyToday}
                           onClick={() => handleBatchCounter(group.id, "increment")}
                           title={
                             fuState.followUpOnlyToday
                               ? "Follow-up due today — new outreach locked"
                               : "Log +1 sent for this batch"
                           }
-                          className="inline-flex h-9 px-3 sm:h-8 items-center gap-1 rounded-lg bg-yellow-400 text-xs font-semibold text-zinc-950 hover:bg-yellow-300 active:scale-95 disabled:opacity-40 transition-all cursor-pointer shadow-sm"
+                          className="inline-flex h-9 px-3 sm:h-8 items-center gap-1 rounded-lg bg-yellow-400 text-xs font-semibold text-zinc-950 hover:bg-yellow-300 active:scale-95 disabled:opacity-40 transition-transform cursor-pointer shadow-sm"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>1</span>
@@ -1424,13 +1528,19 @@ export function EmailVaultClient({
                               <div className="flex flex-col gap-1.5 items-start">
                                 <div className="flex items-center gap-1.5">
                                   <select
-                                    value={acc.warmup_stage}
+                                    value={
+                                      acc.warmup_stage === "Ready" && acc.daily_cap >= 15
+                                        ? "Super"
+                                        : acc.warmup_stage
+                                    }
                                     onChange={(e) =>
                                       handleStageChange(acc, e.target.value as WarmupStage)
                                     }
                                     className={cn(
                                       "rounded-lg border px-2 py-0.5 text-[11px] font-medium cursor-pointer focus:outline-none",
-                                      acc.warmup_stage === "Ready"
+                                      acc.warmup_stage === "Ready" && acc.daily_cap >= 15
+                                        ? "border-yellow-400/50 bg-yellow-400/15 text-yellow-200"
+                                        : acc.warmup_stage === "Ready"
                                         ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                                         : acc.warmup_stage === "Quarantine"
                                         ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
@@ -1438,13 +1548,16 @@ export function EmailVaultClient({
                                     )}
                                   >
                                     <option value="New" className="bg-zinc-950 text-zinc-100">
-                                      New
+                                      New (2)
                                     </option>
                                     <option value="Warming" className="bg-zinc-950 text-zinc-100">
-                                      Warming
+                                      Warming (5)
                                     </option>
                                     <option value="Ready" className="bg-zinc-950 text-zinc-100">
-                                      Ready
+                                      Ready (10)
+                                    </option>
+                                    <option value="Super" className="bg-zinc-950 text-zinc-100">
+                                      Super (15)
                                     </option>
                                     <option value="Quarantine" className="bg-zinc-950 text-zinc-100">
                                       Quarantine
@@ -1499,10 +1612,9 @@ export function EmailVaultClient({
                                   <button
                                     type="button"
                                     onClick={() => setResponsesOnly(true)}
-                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                                    className="text-[10px] font-medium text-emerald-400 hover:underline cursor-pointer"
                                   >
-                                    <CalendarCheck className="h-2.5 w-2.5" />
-                                    {responseCounts[acc.id]} Resp
+                                    {responseCounts[acc.id]} Appt
                                   </button>
                                 )}
                                 {acc.bounce_count > 0 && (
@@ -1831,12 +1943,17 @@ export function EmailVaultClient({
             <div>
               <Label>Warm-up Stage</Label>
               <Select
-                value={formWarmup}
-                onChange={(e) => handleWarmupChange(e.target.value as WarmupStage)}
+                value={
+                  formWarmup === "Ready" && Number(formDailyCap) >= 15
+                    ? "Super"
+                    : formWarmup
+                }
+                onChange={(e) => handleWarmupChange(e.target.value)}
               >
-                <option value="New">New (5/day)</option>
-                <option value="Warming">Warming (10/day)</option>
-                <option value="Ready">Ready (25/day)</option>
+                <option value="New">New (2/day)</option>
+                <option value="Warming">Warming (5/day)</option>
+                <option value="Ready">Ready (10/day)</option>
+                <option value="Super">Super (15/day)</option>
                 <option value="Quarantine">Quarantine</option>
               </Select>
             </div>

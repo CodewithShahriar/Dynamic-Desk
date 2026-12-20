@@ -76,12 +76,12 @@ export async function PATCH(
     }
   } else if (body.action === "warmup_tick") {
     updates.warmup_stage = current.warmup_stage === "New" ? "Warming" : current.warmup_stage;
-    if (current.warmup_stage === "New" && current.daily_cap < 10) {
-      updates.daily_cap = 10;
+    if (current.warmup_stage === "New" && current.daily_cap < 5) {
+      updates.daily_cap = 5;
     }
   } else if (body.action === "promote_ready") {
     updates.warmup_stage = "Ready";
-    updates.daily_cap = Math.max(current.daily_cap, 25);
+    updates.daily_cap = 10;
   } else if (body.action === "log_response") {
     await supabase.from("email_health_logs").insert({
       user_id: user.id,
@@ -100,15 +100,17 @@ export async function PATCH(
     if (body.master_forwarded !== undefined)
       updates.master_forwarded = Boolean(body.master_forwarded);
     if (body.warmup_stage !== undefined) {
-      updates.warmup_stage = body.warmup_stage;
+      const isSuper = body.warmup_stage === "Super";
+      updates.warmup_stage = isSuper ? "Ready" : body.warmup_stage;
       if (body.daily_cap === undefined) {
         const capMap: Record<string, number> = {
-          New: 5,
-          Warming: 10,
-          Ready: 25,
-          Quarantine: 3,
+          New: 2,
+          Warming: 5,
+          Ready: 10,
+          Super: 15,
+          Quarantine: 2,
         };
-        if (capMap[body.warmup_stage]) {
+        if (capMap[body.warmup_stage] !== undefined) {
           updates.daily_cap = capMap[body.warmup_stage];
         }
       }

@@ -146,8 +146,16 @@ export async function POST(request: Request) {
     }
     existingEmailSet.add(normalizedEmail);
 
-    const warmupStage = item.warmup_stage || "New";
-    const defaultCap = warmupStage === "New" ? 5 : warmupStage === "Warming" ? 10 : 25;
+    const rawStage = item.warmup_stage || "New";
+    const isSuper = rawStage === "Super";
+    const warmupStage = isSuper ? "Ready" : rawStage;
+    const defaultCap = isSuper
+      ? 15
+      : warmupStage === "Ready"
+      ? 10
+      : warmupStage === "Warming"
+      ? 5
+      : 2;
     let resolvedBatchId: string | null =
       item.batch_id && item.batch_id !== "auto" ? item.batch_id : null;
     if (!resolvedBatchId) {
