@@ -27,6 +27,7 @@ export async function PATCH(
 
   // Handle Follow-up Cycle actions
   if (
+    body.action === "start_cycle" ||
     body.action === "complete_fu1" ||
     body.action === "skip_fu1" ||
     body.action === "complete_fu2" ||
@@ -46,7 +47,13 @@ export async function PATCH(
     const currentCycle = parseBatchCycle(batch.description);
 
     let nextCycle = currentCycle;
-    if (body.action === "reset_cycle") {
+    if (body.action === "start_cycle") {
+      nextCycle = {
+        campaign_date: today,
+        fu1_status: "pending",
+        fu2_status: "pending",
+      };
+    } else if (body.action === "reset_cycle") {
       nextCycle = null;
     } else if (currentCycle) {
       if (body.action === "complete_fu1") {

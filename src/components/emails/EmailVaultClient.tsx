@@ -348,7 +348,7 @@ export function EmailVaultClient({
 
   const handleBatchCycleAction = async (
     batchId: string,
-    action: "complete_fu1" | "skip_fu1" | "complete_fu2" | "reset_cycle"
+    action: "start_cycle" | "complete_fu1" | "skip_fu1" | "complete_fu2" | "reset_cycle"
   ) => {
     setBatchBusyId(batchId);
     try {
@@ -364,6 +364,7 @@ export function EmailVaultClient({
         setBatches((prev) => prev.map((b) => (b.id === ub.id ? ub : b)));
       }
       const msgMap = {
+        start_cycle: "3-day & 7-day follow-up cycle started",
         complete_fu1: "1st Follow-up marked Done",
         skip_fu1: "1st Follow-up skipped (Optional)",
         complete_fu2: "2nd Follow-up completed! Cycle finished.",
@@ -905,6 +906,17 @@ export function EmailVaultClient({
                           <Badge variant="success">Ready Today</Badge>
                         ) : null}
                       </div>
+                      {isActiveBatch && !fuState.active && group.sentToday > 0 && (
+                        <div className="mt-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleBatchCycleAction(group.id, "start_cycle")}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300 hover:bg-indigo-500/25 cursor-pointer"
+                          >
+                            + Schedule 3d &amp; 7d Follow-ups from Today
+                          </button>
+                        </div>
+                      )}
                       {isActiveBatch && fuState.active && (
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
                           <span
