@@ -569,24 +569,47 @@ export function EmailVaultClient({
     }
 
     const payload = parsed
-      .filter((r) => r.email_address)
-      .map((r) => ({
-        name: r.name || r.email_address.split("@")[0],
-        email_address: r.email_address,
-        password: r.password || "",
-        app_password: r.app_password || "",
-        batch_id: selectedBatchId !== "all" ? selectedBatchId : batches[0]?.id || null,
-        master_forwarded: ["yes", "true", "1"].includes((r.master_forwarded || "").toLowerCase()),
-        warmup_stage: (["New", "Warming", "Ready", "Quarantine"].includes(r.warmup_stage)
-          ? r.warmup_stage
-          : "New") as WarmupStage,
-        health_status: (["Active", "Bounced", "Disabled"].includes(r.health_status)
-          ? r.health_status
-          : "Active") as HealthStatus,
-        account_created_date: r.account_created_date || getTodayISO(),
-        daily_cap: r.daily_cap ? Number(r.daily_cap) : 5,
-        notes: r.notes || "",
-      }));
+      .map((r) => {
+        const emailVal = (
+          r.email_address ||
+          r.email ||
+          r.email_id ||
+          r.mail ||
+          ""
+        ).trim();
+        const nameVal = (r.name || r.sender_name || r.full_name || "").trim();
+        const passVal = r.password || r.pass || r.pw || "";
+        const appPassVal = r.app_password || r.app_pass || r.app_pw || r.app || "";
+
+        return {
+          name: nameVal || (emailVal ? emailVal.split("@")[0] : ""),
+          email_address: emailVal,
+          password: passVal,
+          app_password: appPassVal,
+          batch_id: selectedBatchId !== "all" ? selectedBatchId : null,
+          master_forwarded: ["yes", "true", "1"].includes((r.master_forwarded || "").toLowerCase()),
+          warmup_stage: (["New", "Warming", "Ready", "Quarantine"].includes(r.warmup_stage)
+            ? r.warmup_stage
+            : "New") as WarmupStage,
+          health_status: (["Active", "Bounced", "Disabled"].includes(r.health_status)
+            ? r.health_status
+            : "Active") as HealthStatus,
+          account_created_date: r.account_created_date || getTodayISO(),
+          daily_cap: r.daily_cap ? Number(r.daily_cap) : 5,
+          notes: r.notes || "",
+        };
+      })
+      .filter((r) => r.email_address);
+
+    if (payload.length === 0) {
+      toast({
+        title: "No email column found in CSV",
+        description: "Include an Email / email_address column header.",
+        type: "warning",
+      });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
 
     const res = await fetch("/api/emails", {
       method: "POST",
@@ -597,6 +620,10 @@ export function EmailVaultClient({
     if (res.ok) {
       const inserted = (await res.json()) as EmailAccountView[];
       setAccounts((prev) => [...prev, ...inserted]);
+      const batchesRes = await fetch("/api/batches");
+      if (batchesRes.ok) {
+        setBatches((await batchesRes.json()) as EmailBatch[]);
+      }
       toast({ title: `Imported ${inserted.length} accounts`, type: "success" });
     } else {
       const err = await res.json();
