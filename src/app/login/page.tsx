@@ -54,10 +54,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-zinc-950 px-4 py-12 relative overflow-hidden">
-      {/* Subtle radial glow */}
-      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-96 w-96 rounded-full bg-yellow-400/15 blur-3xl" />
-
-      <div className="w-full max-w-md relative z-10">
+      <div className="w-full max-w-lg relative z-10">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-yellow-400/15 border border-yellow-400/30 text-yellow-400 shadow-lg shadow-yellow-950/30">
             <Layers className="h-6 w-6" />
@@ -68,22 +65,23 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/70 backdrop-blur-md p-6 shadow-2xl">
-          <div className="mb-5 flex items-center gap-2 rounded-xl border border-yellow-400/20 bg-yellow-400/10 px-3 py-2 text-xs text-yellow-200">
-            <ShieldCheck className="h-4 w-4 text-yellow-400 shrink-0" />
-            <span>Authorized emails only. Public sign-up is disabled.</span>
+        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 backdrop-blur-md p-7 sm:p-8 shadow-2xl space-y-5">
+          <div className="flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs font-medium text-rose-200">
+            <ShieldCheck className="h-4 w-4 text-rose-400 shrink-0" />
+            <span>Private Terminal · Authorized Operators Only</span>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <Label htmlFor="email">Authorized Work Email</Label>
+              <Label htmlFor="email">Workspace ID</Label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
                 <Input
                   id="email"
-                  type="email"
+                  type="text"
+                  autoComplete="username"
                   required
-                  placeholder="you@dynamicbpo.com"
+                  placeholder="Enter access handle"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="pl-9"
@@ -92,7 +90,7 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">Security Passkey</Label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
                 <Input
@@ -118,12 +116,17 @@ export default function LoginPage() {
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <>
-                  Sign in to Workspace
+                  Authenticate
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
             </Button>
           </form>
+
+          <div className="rounded-xl border border-zinc-800/90 bg-zinc-950/70 px-3.5 py-3 text-[11px] leading-relaxed text-zinc-400 text-center">
+            Administrative access requires a one-time verification passcode sent to your
+            authorized email address.
+          </div>
         </div>
 
         <p className="mt-6 text-center text-xs text-zinc-500">
