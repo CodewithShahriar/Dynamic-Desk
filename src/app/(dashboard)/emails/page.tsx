@@ -8,14 +8,14 @@ export const dynamic = "force-dynamic";
 export default async function EmailsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; action?: string }>;
+  searchParams: Promise<{ q?: string; action?: string; filter?: string }>;
 }) {
   const params = await searchParams;
   const supabase = await createClient();
   const today = getTodayISO();
   const yesterday = addDaysISO(-1, today);
 
-  const [accountsRes, batchesRes, logsRes, warmupLogsRes] = await Promise.all([
+  const [accountsRes, batchesRes, logsRes, warmupLogsRes, responseLogsRes] = await Promise.all([
     supabase.from("email_accounts").select("*").order("created_at", { ascending: true }),
     supabase.from("email_batches").select("*").order("batch_number", { ascending: true }),
     supabase
@@ -27,6 +27,10 @@ export default async function EmailsPage({
       .from("email_health_logs")
       .select("email_account_id, delta")
       .eq("event_type", "warmup_updated"),
+    supabase
+      .from("email_health_logs")
+      .select("email_account_id, log_date")
+      .like("note", "__RESPONSE__%"),
   ]);
 
   const warmupCountByAccount: Record<string, number> = {};
@@ -35,6 +39,12 @@ export default async function EmailsPage({
       warmupCountByAccount[w.email_account_id] =
         (warmupCountByAccount[w.email_account_id] || 0) + w.delta;
     }
+  }
+
+  const responseCountByAccount: Record<string, number> = {};
+  for (const r of responseLogsRes.data ?? []) {
+    responseCountByAccount[r.email_account_id] =
+      (responseCountByAccount[r.email_account_id] || 0) + 1;
   }
 
   const rawAccounts = (accountsRes.data ?? []) as EmailAccount[];
@@ -102,6 +112,8 @@ export default async function EmailsPage({
       initialBatches={(batchesRes.data ?? []) as EmailBatch[]}
       yesterdayByBatch={yesterdayByBatch}
       initialWarmupCounts={warmupCountByAccount}
+      initialResponseCounts={responseCountByAccount}
+      initialResponsesOnly={params.filter === "responses"}
       initialSearch={params.q || ""}
       openNewOnMount={params.action === "new"}
     />

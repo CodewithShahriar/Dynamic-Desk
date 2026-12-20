@@ -21,6 +21,7 @@ import {
   Flame,
   CheckCircle2,
   GripVertical,
+  CalendarCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +54,8 @@ export function EmailVaultClient({
   initialBatches,
   yesterdayByBatch = {},
   initialWarmupCounts = {},
+  initialResponseCounts = {},
+  initialResponsesOnly = false,
   initialSearch = "",
   openNewOnMount = false,
 }: {
@@ -60,6 +63,8 @@ export function EmailVaultClient({
   initialBatches: EmailBatch[];
   yesterdayByBatch?: Record<string, number>;
   initialWarmupCounts?: Record<string, number>;
+  initialResponseCounts?: Record<string, number>;
+  initialResponsesOnly?: boolean;
   initialSearch?: string;
   openNewOnMount?: boolean;
 }) {
@@ -67,6 +72,8 @@ export function EmailVaultClient({
   const [accounts, setAccounts] = React.useState<EmailAccountView[]>(initialAccounts);
   const [batches, setBatches] = React.useState<EmailBatch[]>(initialBatches);
   const [warmupCounts, setWarmupCounts] = React.useState<Record<string, number>>(initialWarmupCounts);
+  const [responseCounts, setResponseCounts] = React.useState<Record<string, number>>(initialResponseCounts);
+  const [responsesOnly, setResponsesOnly] = React.useState<boolean>(initialResponsesOnly);
   const [selectedBatchId, setSelectedBatchId] = React.useState<string>("all");
   const [search, setSearch] = React.useState(initialSearch);
   const [healthFilter, setHealthFilter] = React.useState<string>("all");
@@ -433,6 +440,28 @@ export function EmailVaultClient({
     }
   };
 
+  const handleLogResponse = async (acc: EmailAccountView) => {
+    const res = await fetch(`/api/emails/${acc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "log_response", kind: "Appointment / Response" }),
+    });
+    if (res.ok) {
+      const nextCount = (responseCounts[acc.id] || 0) + 1;
+      setResponseCounts((prev) => ({
+        ...prev,
+        [acc.id]: nextCount,
+      }));
+      toast({
+        title: "Appointment / Response logged",
+        description: `${acc.email_address} (${nextCount} total)`,
+        type: "success",
+      });
+    } else {
+      toast({ title: "Could not log response", type: "error" });
+    }
+  };
+
   const handleSetMasterForward = async (acc: EmailAccountView, nextVal: boolean) => {
     const res = await fetch(`/api/emails/${acc.id}`, {
       method: "PATCH",
@@ -578,6 +607,7 @@ export function EmailVaultClient({
     return accounts.filter((a) => {
       if (selectedBatchId !== "all" && a.batch_id !== selectedBatchId) return false;
       if (healthFilter !== "all" && a.health_status !== healthFilter) return false;
+      if (responsesOnly && (responseCounts[a.id] || 0) === 0) return false;
       if (q) {
         return (
           a.name.toLowerCase().includes(q) ||
@@ -587,7 +617,12 @@ export function EmailVaultClient({
       }
       return true;
     });
-  }, [accounts, selectedBatchId, healthFilter, search]);
+  }, [accounts, selectedBatchId, healthFilter, search, responsesOnly, responseCounts]);
+
+  const totalResponsesCount = React.useMemo(
+    () => Object.values(responseCounts).reduce((s, n) => s + n, 0),
+    [responseCounts]
+  );
 
   const handleMoveToBatch = async (accountId: string, targetBatchId: string) => {
     const acc = accounts.find((a) => a.id === accountId);
@@ -762,19 +797,35 @@ export function EmailVaultClient({
         </div>
       </div>
 
-      {/* Batch Filter Tabs */}
+      {/* Batch Filter Tabs + Responses Filter Badge */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <button
           type="button"
-          onClick={() => setSelectedBatchId("all")}
+          onClick={() => {
+            setSelectedBatchId("all");
+            setResponsesOnly(false);
+          }}
           className={cn(
             "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-            selectedBatchId === "all"
+            selectedBatchId === "all" && !responsesOnly
               ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300"
               : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
           )}
         >
           All Batches ({accounts.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setResponsesOnly((v) => !v)}
+          className={cn(
+            "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+            responsesOnly
+              ? "border-emerald-500/60 bg-emerald-500/20 text-emerald-300"
+              : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-emerald-300"
+          )}
+        >
+          <CalendarCheck className="h-3.5 w-3.5" />
+          Responses / Appts ({totalResponsesCount})
         </button>
         {batches.map((b) => {
           const count = accounts.filter((a) => a.batch_id === b.id).length;
@@ -1283,6 +1334,16 @@ export function EmailVaultClient({
                                 >
                                   {acc.health_status}
                                 </Badge>
+                                {(responseCounts[acc.id] || 0) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setResponsesOnly(true)}
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                                  >
+                                    <CalendarCheck className="h-2.5 w-2.5" />
+                                    {responseCounts[acc.id]} Resp
+                                  </button>
+                                )}
                                 {acc.bounce_count > 0 && (
                                   <span className="text-[10px] text-rose-400">
                                     {acc.bounce_count} bounce{acc.bounce_count > 1 ? "s" : ""}
@@ -1293,6 +1354,15 @@ export function EmailVaultClient({
 
                             <td className="px-3 py-3 text-right">
                               <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleLogResponse(acc)}
+                                  title="Mark Appointment / Response"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                                >
+                                  <CalendarCheck className="h-3.5 w-3.5" />
+                                  +1 Appt
+                                </button>
                                 {acc.health_status === "Active" ? (
                                   <>
                                     <button
@@ -1416,6 +1486,20 @@ export function EmailVaultClient({
                               +1 Warm
                             </button>
                           )}
+                          {(responseCounts[acc.id] || 0) > 0 && (
+                            <Badge variant="success">
+                              <CalendarCheck className="h-3 w-3" />
+                              {responseCounts[acc.id]} Resp
+                            </Badge>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleLogResponse(acc)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-300"
+                          >
+                            <CalendarCheck className="h-3 w-3" />
+                            +1 Appt
+                          </button>
                           {doneForToday && <Badge variant="success">Done for today</Badge>}
                           {acc.bounce_count > 0 && (
                             <Badge variant="danger">{acc.bounce_count} Bounces</Badge>

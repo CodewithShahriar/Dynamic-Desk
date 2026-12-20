@@ -16,6 +16,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Sparkles,
+  CalendarCheck,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -49,6 +50,14 @@ export interface OverviewData {
   followUpsDueCount: number;
   upcomingEventsCount: number;
   upcomingPostsCount: number;
+  monthlyResponseCount: number;
+  monthlyResponsesByEmail: Array<{
+    id: string;
+    name: string;
+    email_address: string;
+    count: number;
+    lastDate: string;
+  }>;
   chartData: DailyChartPoint[];
   dueFollowUps: Array<{
     id: string;
@@ -174,7 +183,7 @@ export function OverviewClient({ data }: { data: OverviewData }) {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
@@ -250,6 +259,24 @@ export function OverviewClient({ data }: { data: OverviewData }) {
             </p>
           </CardContent>
         </Card>
+
+        <Link href="/emails?filter=responses" className="block">
+          <Card className="h-full hover:border-emerald-500/40 transition-colors">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-400">Monthly Responses</span>
+                <CalendarCheck className="h-4 w-4 text-emerald-400" />
+              </div>
+              <div className="mt-2 text-2xl font-bold text-emerald-300">
+                {data.monthlyResponseCount}
+              </div>
+              <p className="mt-2 text-[11px] text-zinc-500">
+                From {data.monthlyResponsesByEmail.length} email account
+                {data.monthlyResponsesByEmail.length === 1 ? "" : "s"} this month
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Chart + Lists */}
@@ -325,8 +352,49 @@ export function OverviewClient({ data }: { data: OverviewData }) {
           </CardContent>
         </Card>
 
-        {/* Follow-ups & Upcoming Week */}
+        {/* Follow-ups & Monthly Responses */}
         <div className="space-y-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <div>
+                <CardTitle>Monthly Responses &amp; Appts</CardTitle>
+                <CardDescription>
+                  {data.monthlyResponseCount} total this month by sender email
+                </CardDescription>
+              </div>
+              <Link href="/emails?filter=responses">
+                <Button size="sm" variant="ghost">
+                  View Emails
+                </Button>
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {data.monthlyResponsesByEmail.length === 0 ? (
+                <p className="py-4 text-xs text-zinc-500">
+                  No responses logged this month yet. Mark +1 Appt in Email Vault.
+                </p>
+              ) : (
+                data.monthlyResponsesByEmail.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/emails?q=${encodeURIComponent(item.email_address)}`}
+                    className="flex items-center justify-between rounded-lg border border-emerald-500/20 bg-emerald-950/15 px-3 py-2.5 hover:border-emerald-500/40 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono font-medium text-emerald-200 truncate">
+                        {item.email_address}
+                      </p>
+                      <p className="text-[11px] text-zinc-400 truncate">
+                        {item.name} · Last: {formatShortDate(item.lastDate)}
+                      </p>
+                    </div>
+                    <Badge variant="success">{item.count} Appt</Badge>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div>

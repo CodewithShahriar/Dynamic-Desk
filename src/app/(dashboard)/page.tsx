@@ -9,11 +9,12 @@ export default async function OverviewPage() {
   const today = getTodayISO();
   const nextWeek = addDaysISO(7, today);
   const sevenDaysAgo = addDaysISO(-6, today);
+  const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [accountsRes, leadsRes, eventsRes, postsRes, logsRes] = await Promise.all([
+  const [accountsRes, leadsRes, eventsRes, postsRes, logsRes, monthRespRes] = await Promise.all([
     supabase
       .from("email_accounts")
-      .select("id, warmup_stage, health_status, daily_cap, sent_today, last_sent_date"),
+      .select("id, name, email_address, warmup_stage, health_status, daily_cap, sent_today, last_sent_date"),
     supabase
       .from("leads")
       .select("id, company_name, email_address, follow_up_date, status")
@@ -38,6 +39,13 @@ export default async function OverviewPage() {
       .select("event_type, delta, log_date")
       .gte("log_date", sevenDaysAgo)
       .lte("log_date", today),
+    supabase
+      .from("email_health_logs")
+      .select("email_account_id, log_date")
+      .like("note", "__RESPONSE__%")
+      .gte("log_date", monthStart)
+      .lte("log_date", today)
+      .order("log_date", { ascending: false }),
   ]);
 
   const accounts = accountsRes.data ?? [];
@@ -107,6 +115,33 @@ export default async function OverviewPage() {
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 5);
 
+  const monthRespLogs = monthRespRes.data ?? [];
+  const accMap = new Map(accounts.map((a) => [a.id, a]));
+  const respByEmailMap = new Map<
+    string,
+    { id: string; name: string; email_address: string; count: number; lastDate: string }
+  >();
+  for (const r of monthRespLogs) {
+    const acc = accMap.get(r.email_account_id);
+    if (!acc) continue;
+    const existing = respByEmailMap.get(acc.id);
+    if (existing) {
+      existing.count += 1;
+      if (r.log_date > existing.lastDate) existing.lastDate = r.log_date;
+    } else {
+      respByEmailMap.set(acc.id, {
+        id: acc.id,
+        name: acc.name,
+        email_address: acc.email_address,
+        count: 1,
+        lastDate: r.log_date,
+      });
+    }
+  }
+  const monthlyResponsesByEmail = Array.from(respByEmailMap.values()).sort(
+    (a, b) => b.count - a.count
+  );
+
   const overviewData: OverviewData = {
     sentToday,
     totalCapacity,
@@ -117,6 +152,8 @@ export default async function OverviewPage() {
     followUpsDueCount: (leadsRes.data ?? []).length,
     upcomingEventsCount: events.length,
     upcomingPostsCount: posts.length,
+    monthlyResponseCount: monthRespLogs.length,
+    monthlyResponsesByEmail,
     chartData,
     dueFollowUps: leadsRes.data ?? [],
     upcomingSchedule,

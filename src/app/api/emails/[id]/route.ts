@@ -82,6 +82,16 @@ export async function PATCH(
   } else if (body.action === "promote_ready") {
     updates.warmup_stage = "Ready";
     updates.daily_cap = Math.max(current.daily_cap, 25);
+  } else if (body.action === "log_response") {
+    await supabase.from("email_health_logs").insert({
+      user_id: user.id,
+      email_account_id: id,
+      event_type: "warmup_updated",
+      delta: 0,
+      log_date: today,
+      note: `__RESPONSE__:${body.kind || "Appointment / Response"}`,
+    });
+    return NextResponse.json({ ok: true, email_account_id: id, log_date: today });
   } else {
     if (body.name !== undefined) updates.name = String(body.name).trim();
     if (body.email_address !== undefined)
