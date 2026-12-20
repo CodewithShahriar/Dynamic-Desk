@@ -9,71 +9,135 @@ import {
   Trash2,
   ShieldCheck,
   ShieldAlert,
-  AlertTriangle,
   Sparkles,
   Clock,
+  Lock,
+  CheckCircle2,
+  Layers,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Label, Textarea } from "@/components/ui/input";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import {
   analyzeSpamRisk,
+  cn,
+  daysSince,
   extractTemplateVariables,
   fillTemplateVariables,
   formatShortDate,
   getTodayISO,
 } from "@/lib/utils";
-import type { EmailTemplateWithUsage } from "@/types/database";
+import type { EmailBatch } from "@/types/database";
+import type { TemplateWithStats } from "@/app/(dashboard)/templates/page";
 
-const FATIGUE_TODAY_THRESHOLD = 15;
-const FATIGUE_7D_THRESHOLD = 50;
+const COOLDOWN_DAYS = 21; // 3 weeks per batch
+const BATCH_USAGE_STORAGE_KEY = "dynamic_desk_template_batch_usage_v1";
+
+type BatchUsageMap = Record<string, Record<string, string>>; // templateId -> { batchId: YYYY-MM-DD }
 
 export function TemplatesClient({
   initialTemplates,
+  batches,
   initialSearch = "",
   openNewOnMount = false,
 }: {
-  initialTemplates: EmailTemplateWithUsage[];
+  initialTemplates: TemplateWithStats[];
+  batches: EmailBatch[];
   initialSearch?: string;
   openNewOnMount?: boolean;
 }) {
   const { toast } = useToast();
-  const [templates, setTemplates] = React.useState<EmailTemplateWithUsage[]>(initialTemplates);
+  const [templates, setTemplates] = React.useState<TemplateWithStats[]>(initialTemplates);
   const [search, setSearch] = React.useState(initialSearch);
+  const [categoryFilter, setCategoryFilter] = React.useState<
+    "all" | "Normal Email" | "Follow-up"
+  >("all");
+  const [availableOnly, setAvailableOnly] = React.useState(false);
 
-  // Add/Edit Modal
+  // Active batch selector for 21-day per-batch cooldown
+  const [selectedBatchId, setSelectedBatchId] = React.useState<string>(
+    batches[0]?.id || ""
+  );
+  const [batchUsage, setBatchUsage] = React.useState<BatchUsageMap>({});
+
+  // Add/Edit Modal (No Title field — only Category, Subject, Body)
   const [editorOpen, setEditorOpen] = React.useState(openNewOnMount);
-  const [editing, setEditing] = React.useState<EmailTemplateWithUsage | null>(null);
+  const [editing, setEditing] = React.useState<TemplateWithStats | null>(null);
   const [saving, setSaving] = React.useState(false);
 
-  const [title, setTitle] = React.useState("");
-  const [category, setCategory] = React.useState("Cold Outreach");
+  const [category, setCategory] = React.useState<"Normal Email" | "Follow-up">(
+    "Normal Email"
+  );
   const [subject, setSubject] = React.useState("");
   const [body, setBody] = React.useState("");
 
   // Variable Fill & Copy Modal
-  const [fillTarget, setFillTarget] = React.useState<EmailTemplateWithUsage | null>(null);
+  const [fillTarget, setFillTarget] = React.useState<{
+    tpl: TemplateWithStats;
+    mode: "subject" | "body";
+  } | null>(null);
   const [varValues, setVarValues] = React.useState<Record<string, string>>({});
+
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem(BATCH_USAGE_STORAGE_KEY);
+      if (raw) {
+        setBatchUsage(JSON.parse(raw) as BatchUsageMap);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const persistBatchUsage = (next: BatchUsageMap) => {
+    setBatchUsage(next);
+    try {
+      localStorage.setItem(BATCH_USAGE_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+  };
+
+  const batchMap = React.useMemo(
+    () => new Map(batches.map((b) => [b.id, b])),
+    [batches]
+  );
+
+  const selectedBatch = selectedBatchId ? batchMap.get(selectedBatchId) : undefined;
+
+  const getBatchCooldown = React.useCallback(
+    (templateId: string, batchId: string) => {
+      if (!batchId) return { locked: false, daysLeft: 0, usedDate: null as string | null };
+      const usedDate = batchUsage[templateId]?.[batchId] || null;
+      if (!usedDate) return { locked: false, daysLeft: 0, usedDate: null };
+      const elapsed = daysSince(usedDate);
+      const daysLeft = Math.max(0, COOLDOWN_DAYS - elapsed);
+      return {
+        locked: daysLeft > 0,
+        daysLeft,
+        usedDate,
+      };
+    },
+    [batchUsage]
+  );
 
   const liveSpam = React.useMemo(() => analyzeSpamRisk(subject, body), [subject, body]);
 
   const openAddModal = () => {
     setEditing(null);
-    setTitle("");
-    setCategory("Cold Outreach");
+    setCategory(categoryFilter === "Follow-up" ? "Follow-up" : "Normal Email");
     setSubject("");
     setBody("");
     setEditorOpen(true);
   };
 
-  const openEditModal = (tpl: EmailTemplateWithUsage) => {
+  const openEditModal = (tpl: TemplateWithStats) => {
     setEditing(tpl);
-    setTitle(tpl.title);
-    setCategory(tpl.category);
+    setCategory(tpl.category === "Follow-up" ? "Follow-up" : "Normal Email");
     setSubject(tpl.subject);
     setBody(tpl.body);
     setEditorOpen(true);
@@ -84,9 +148,10 @@ export function TemplatesClient({
     setSaving(true);
     try {
       const supabase = createClient();
+      const autoTitle = subject.trim().slice(0, 60) || "Email Template";
       const payload = {
-        title: title.trim(),
-        category: category.trim() || "Cold Outreach",
+        title: autoTitle,
+        category,
         subject: subject.trim(),
         body: body.trim(),
       };
@@ -118,7 +183,12 @@ export function TemplatesClient({
           .single();
         if (error) throw error;
         setTemplates((prev) => [
-          { ...data, usage_today: 0, usage_last_7_days: 0 } as EmailTemplateWithUsage,
+          {
+            ...data,
+            usage_today: 0,
+            usage_last_7_days: 0,
+            total_used: 0,
+          } as TemplateWithStats,
           ...prev,
         ]);
         toast({ title: "Template created", type: "success" });
@@ -136,7 +206,7 @@ export function TemplatesClient({
   };
 
   const recordUsageAndCopy = async (
-    tpl: EmailTemplateWithUsage,
+    tpl: TemplateWithStats,
     textToCopy: string,
     label: string
   ) => {
@@ -161,40 +231,58 @@ export function TemplatesClient({
               last_used_at: now,
               usage_today: t.usage_today + 1,
               usage_last_7_days: t.usage_last_7_days + 1,
+              total_used: t.total_used + 1,
             }
           : t
       )
     );
 
-    toast({ title: `${label} copied & logged`, type: "success" });
+    if (selectedBatchId) {
+      const nextMap: BatchUsageMap = {
+        ...batchUsage,
+        [tpl.id]: {
+          ...(batchUsage[tpl.id] || {}),
+          [selectedBatchId]: today,
+        },
+      };
+      persistBatchUsage(nextMap);
+    }
+
+    toast({
+      title: `${label} copied`,
+      description: selectedBatch
+        ? `Logged for ${selectedBatch.name} (21d cooldown started)`
+        : undefined,
+      type: "success",
+    });
   };
 
-  const handleCopyClick = async (
-    tpl: EmailTemplateWithUsage,
-    mode: "subject" | "body" | "combined"
-  ) => {
-    const vars = extractTemplateVariables(`${tpl.subject}\n${tpl.body}`);
-    if (vars.length > 0 && mode !== "subject") {
+  const handleCopyClick = async (tpl: TemplateWithStats, mode: "subject" | "body") => {
+    if (selectedBatchId) {
+      const cd = getBatchCooldown(tpl.id, selectedBatchId);
+      if (cd.locked) {
+        toast({
+          title: `Locked for ${selectedBatch?.name}`,
+          description: `Used on ${formatShortDate(cd.usedDate)}. Wait ${cd.daysLeft}d or switch batch.`,
+          type: "warning",
+        });
+        return;
+      }
+    }
+
+    const targetText = mode === "subject" ? tpl.subject : tpl.body;
+    const vars = extractTemplateVariables(targetText);
+    if (vars.length > 0) {
       const initial: Record<string, string> = {};
       vars.forEach((v) => {
         initial[v] = "";
       });
       setVarValues(initial);
-      setFillTarget(tpl);
+      setFillTarget({ tpl, mode });
       return;
     }
 
-    const text =
-      mode === "subject"
-        ? tpl.subject
-        : mode === "body"
-        ? tpl.body
-        : `Subject: ${tpl.subject}\n\n${tpl.body}`;
-    await recordUsageAndCopy(
-      tpl,
-      text,
-      mode === "subject" ? "Subject" : mode === "body" ? "Body" : "Template"
-    );
+    await recordUsageAndCopy(tpl, targetText, mode === "subject" ? "Subject" : "Body");
   };
 
   const handleDelete = async (id: string) => {
@@ -209,15 +297,22 @@ export function TemplatesClient({
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return templates;
-    return templates.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q) ||
-        t.subject.toLowerCase().includes(q) ||
-        t.body.toLowerCase().includes(q)
-    );
-  }, [templates, search]);
+    return templates.filter((t) => {
+      if (categoryFilter !== "all" && t.category !== categoryFilter) return false;
+      if (availableOnly && selectedBatchId) {
+        const cd = getBatchCooldown(t.id, selectedBatchId);
+        if (cd.locked) return false;
+      }
+      if (q) {
+        return (
+          t.subject.toLowerCase().includes(q) ||
+          t.body.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [templates, search, categoryFilter, availableOnly, selectedBatchId, getBatchCooldown]);
 
   return (
     <div className="space-y-5">
@@ -225,10 +320,10 @@ export function TemplatesClient({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100">
-            Email Template Vault &amp; Spam Guard
+            Email Template Vault
           </h1>
           <p className="text-sm text-zinc-400">
-            Variable-ready templates with live spam-word scanning and copy fatigue tracking.
+            21-day per-batch cooldown tracking · Select active batch before copying
           </p>
         </div>
 
@@ -238,25 +333,96 @@ export function TemplatesClient({
         </Button>
       </div>
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
-        <Input
-          placeholder="Search templates by title, category, subject, or body..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-9"
-        />
+      {/* Active Batch Selector Bar */}
+      <div className="rounded-xl border border-yellow-400/25 bg-zinc-900/70 p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-yellow-300">
+            <Layers className="h-4 w-4" />
+            Active Batch:
+          </span>
+          {batches.length === 0 ? (
+            <span className="text-xs text-zinc-400">
+              No batches yet — add one in Email Vault to enable per-batch locks.
+            </span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {batches.map((b) => {
+                const active = selectedBatchId === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setSelectedBatchId(b.id)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                      active
+                        ? "border-yellow-400/60 bg-yellow-400/20 text-yellow-200"
+                        : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:text-zinc-200"
+                    )}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: b.color }}
+                    />
+                    {b.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {selectedBatch && (
+          <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={availableOnly}
+              onChange={(e) => setAvailableOnly(e.target.checked)}
+              className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
+            />
+            Available for {selectedBatch.name} only
+          </label>
+        )}
       </div>
 
-      {/* Grid */}
+      {/* Category Filter + Search */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-900/70 p-1 shrink-0">
+          {(["all", "Normal Email", "Follow-up"] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                categoryFilter === cat
+                  ? "bg-yellow-400 text-zinc-950 font-semibold"
+                  : "text-zinc-400 hover:text-zinc-200"
+              )}
+            >
+              {cat === "all" ? "All" : cat}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
+          <Input
+            placeholder="Search subject or email body..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+      </div>
+
+      {/* 3-Column Taller Grid */}
       {filtered.length === 0 ? (
         <Card className="p-10 text-center">
-          <p className="text-sm font-medium text-zinc-300">No templates yet</p>
+          <p className="text-sm font-medium text-zinc-300">No templates found</p>
           <p className="mt-1 text-xs text-zinc-500">
-            Create your first cold email template with variables like{" "}
-            <code className="text-indigo-400">{"{{company_name}}"}</code> and{" "}
-            <code className="text-indigo-400">{"{{first_name}}"}</code>.
+            Create a Normal Email or Follow-up template with variables like{" "}
+            <code className="text-yellow-300">{"{{company_name}}"}</code>.
           </p>
           <Button size="sm" className="mt-4" onClick={openAddModal}>
             <Plus className="h-4 w-4" />
@@ -264,26 +430,56 @@ export function TemplatesClient({
           </Button>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((tpl) => {
             const spam = analyzeSpamRisk(tpl.subject, tpl.body);
-            const fatigued =
-              tpl.usage_today >= FATIGUE_TODAY_THRESHOLD ||
-              tpl.usage_last_7_days >= FATIGUE_7D_THRESHOLD;
             const vars = extractTemplateVariables(`${tpl.subject}\n${tpl.body}`);
+            const cooldown = selectedBatchId
+              ? getBatchCooldown(tpl.id, selectedBatchId)
+              : { locked: false, daysLeft: 0, usedDate: null };
+
+            const recentBatches = Object.entries(batchUsage[tpl.id] || {})
+              .map(([bId, usedDate]) => {
+                const b = batchMap.get(bId);
+                if (!b) return null;
+                const left = Math.max(0, COOLDOWN_DAYS - daysSince(usedDate));
+                if (left === 0) return null;
+                return { batch: b, daysLeft: left };
+              })
+              .filter(Boolean) as Array<{ batch: EmailBatch; daysLeft: number }>;
 
             return (
-              <Card key={tpl.id} className="flex flex-col justify-between">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <CardTitle className="truncate">{tpl.title}</CardTitle>
-                        <Badge variant="outline">{tpl.category}</Badge>
-                      </div>
-                      <p className="mt-1 text-xs text-zinc-400 truncate">
-                        <span className="text-zinc-500">Subject:</span> {tpl.subject}
-                      </p>
+              <Card
+                key={tpl.id}
+                className={cn(
+                  "flex flex-col justify-between min-h-[420px] transition-colors",
+                  cooldown.locked
+                    ? "border-rose-500/40 bg-rose-950/10"
+                    : "hover:border-zinc-700"
+                )}
+              >
+                <CardHeader className="pb-2 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Badge variant={tpl.category === "Follow-up" ? "warning" : "purple"}>
+                        {tpl.category === "Follow-up" ? "Follow-up" : "Normal Email"}
+                      </Badge>
+                      <Badge
+                        variant={
+                          spam.risk === "Low"
+                            ? "success"
+                            : spam.risk === "Medium"
+                            ? "warning"
+                            : "danger"
+                        }
+                      >
+                        {spam.risk === "Low" ? (
+                          <ShieldCheck className="h-3 w-3" />
+                        ) : (
+                          <ShieldAlert className="h-3 w-3" />
+                        )}
+                        {spam.risk}
+                      </Badge>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
@@ -292,97 +488,119 @@ export function TemplatesClient({
                         onClick={() => openEditModal(tpl)}
                         className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
                       >
-                        <Pencil className="h-4 w-4" />
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(tpl.id)}
                         className="p-1.5 rounded-lg text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
+
+                  {/* Subject */}
+                  <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/70 px-3 py-2">
+                    <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">
+                      Subject
+                    </span>
+                    <p className="text-sm font-semibold text-zinc-100 leading-snug mt-0.5">
+                      {tpl.subject}
+                    </p>
+                  </div>
                 </CardHeader>
 
-                <CardContent className="space-y-3">
-                  <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-3 text-xs text-zinc-300 whitespace-pre-wrap line-clamp-4 font-sans">
+                <CardContent className="flex-1 flex flex-col justify-between gap-3 pt-1">
+                  {/* Taller Body Preview */}
+                  <div className="flex-1 rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-3 text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed min-h-[175px] max-h-[240px] overflow-y-auto">
                     {tpl.body}
                   </div>
 
-                  {/* Badges Row: Spam Risk + Fatigue + Variables */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      variant={
-                        spam.risk === "Low"
-                          ? "success"
-                          : spam.risk === "Medium"
-                          ? "warning"
-                          : "danger"
-                      }
-                    >
-                      {spam.risk === "Low" ? (
-                        <ShieldCheck className="h-3 w-3" />
-                      ) : (
-                        <ShieldAlert className="h-3 w-3" />
-                      )}
-                      Spam Risk: {spam.risk}
-                    </Badge>
-
-                    {fatigued && (
-                      <Badge variant="warning">
-                        <AlertTriangle className="h-3 w-3" />
-                        Overused — Vary Copy
-                      </Badge>
+                  <div className="space-y-2.5">
+                    {/* Selected Batch Lock / Ready Status */}
+                    {selectedBatch && (
+                      <div>
+                        {cooldown.locked ? (
+                          <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-[11px] text-rose-200">
+                            <span className="inline-flex items-center gap-1.5 font-medium">
+                              <Lock className="h-3.5 w-3.5 text-rose-400" />
+                              Locked for {selectedBatch.name}
+                            </span>
+                            <span className="font-mono font-semibold">
+                              {cooldown.daysLeft}d left
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Ready for {selectedBatch.name}
+                          </div>
+                        )}
+                      </div>
                     )}
 
-                    {vars.length > 0 && (
-                      <Badge variant="purple">
-                        <Sparkles className="h-3 w-3" />
-                        {vars.length} var{vars.length > 1 ? "s" : ""}
-                      </Badge>
+                    {/* Batches currently in 21d cooldown */}
+                    {recentBatches.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {recentBatches.map(({ batch, daysLeft }) => (
+                          <span
+                            key={batch.id}
+                            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px]"
+                            style={{
+                              borderColor: `${batch.color}55`,
+                              backgroundColor: `${batch.color}18`,
+                              color: batch.color,
+                            }}
+                          >
+                            {batch.name}: {daysLeft}d
+                          </span>
+                        ))}
+                      </div>
                     )}
-                  </div>
 
-                  {/* Usage stats */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500 pt-1">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      Last used: {formatShortDate(tpl.last_used_at)}
-                    </span>
-                    <span>
-                      Today: <strong className="text-zinc-300">{tpl.usage_today}</strong> · 7d:{" "}
-                      <strong className="text-zinc-300">{tpl.usage_last_7_days}</strong>
-                    </span>
-                  </div>
+                    {/* Last Used & Total Usage */}
+                    <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-1">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3 text-zinc-500" />
+                        Last: <strong className="text-zinc-200">{formatShortDate(tpl.last_used_at)}</strong>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {vars.length > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-yellow-300">
+                            <Sparkles className="h-3 w-3" />
+                            {vars.length}
+                          </span>
+                        )}
+                        <span>
+                          Used: <strong className="text-zinc-200">{tpl.total_used}x</strong>
+                        </span>
+                      </span>
+                    </div>
 
-                  {/* One-click Copy Buttons */}
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-800/70">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      className="flex-1 min-h-[40px]"
-                      onClick={() => handleCopyClick(tpl, "combined")}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      {vars.length > 0 ? "Fill & Copy" : "Copy All"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="min-h-[40px]"
-                      onClick={() => handleCopyClick(tpl, "subject")}
-                    >
-                      Subject
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="min-h-[40px]"
-                      onClick={() => handleCopyClick(tpl, "body")}
-                    >
-                      Body
-                    </Button>
+                    {/* Subject & Body Copy Buttons Only (No Copy All) */}
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800/70">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={cooldown.locked}
+                        className="min-h-[40px]"
+                        onClick={() => handleCopyClick(tpl, "subject")}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Subject
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={cooldown.locked}
+                        className="min-h-[40px]"
+                        onClick={() => handleCopyClick(tpl, "body")}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Body
+                      </Button>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -391,33 +609,26 @@ export function TemplatesClient({
         </div>
       )}
 
-      {/* Create / Edit Template Modal with Live Spam Scanner */}
+      {/* Create / Edit Template Modal (No Title field) */}
       <Modal
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         title={editing ? "Edit Email Template" : "New Email Template"}
-        description="Use {{company_name}} or {{first_name}} for dynamic personalization."
+        description="Choose Normal Email or Follow-up. Use {{company_name}} or {{first_name}} for variables."
         maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <Label>Template Title</Label>
-              <Input
-                required
-                placeholder="e.g. Logistics BPO Intro v2"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Category</Label>
-              <Input
-                placeholder="Cold Outreach, Follow-up, Breakup..."
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              />
-            </div>
+          <div>
+            <Label>Category</Label>
+            <Select
+              value={category}
+              onChange={(e) =>
+                setCategory(e.target.value as "Normal Email" | "Follow-up")
+              }
+            >
+              <option value="Normal Email">Normal Email</option>
+              <option value="Follow-up">Follow-up</option>
+            </Select>
           </div>
 
           <div>
@@ -434,7 +645,7 @@ export function TemplatesClient({
             <Label>Email Body</Label>
             <Textarea
               required
-              rows={7}
+              rows={8}
               placeholder={`Hi {{first_name}},\n\nNoticed {{company_name}} is scaling fast...`}
               value={body}
               onChange={(e) => setBody(e.target.value)}
@@ -501,7 +712,7 @@ export function TemplatesClient({
       <Modal
         open={Boolean(fillTarget)}
         onClose={() => setFillTarget(null)}
-        title={fillTarget ? `Fill Variables — ${fillTarget.title}` : "Fill Variables"}
+        title={`Fill Variables — ${fillTarget?.mode === "subject" ? "Subject" : "Body"}`}
         description="Preview and personalize placeholders before copying."
         maxWidthClass="max-w-xl"
       >
@@ -522,43 +733,36 @@ export function TemplatesClient({
               ))}
             </div>
 
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 space-y-2 text-xs">
-              <p className="font-semibold text-zinc-200">
-                Subject: {fillTemplateVariables(fillTarget.subject, varValues)}
-              </p>
-              <div className="border-t border-zinc-800/80 pt-2 text-zinc-300 whitespace-pre-wrap">
-                {fillTemplateVariables(fillTarget.body, varValues)}
-              </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-xs text-zinc-300 whitespace-pre-wrap">
+              {fillTemplateVariables(
+                fillTarget.mode === "subject"
+                  ? fillTarget.tpl.subject
+                  : fillTarget.tpl.body,
+                varValues
+              )}
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setFillTarget(null)}>
                 Cancel
               </Button>
               <Button
-                variant="secondary"
                 onClick={async () => {
-                  const filledBody = fillTemplateVariables(fillTarget.body, varValues);
-                  await recordUsageAndCopy(fillTarget, filledBody, "Personalized Body");
-                  setFillTarget(null);
-                }}
-              >
-                Copy Body Only
-              </Button>
-              <Button
-                onClick={async () => {
-                  const filledSubject = fillTemplateVariables(fillTarget.subject, varValues);
-                  const filledBody = fillTemplateVariables(fillTarget.body, varValues);
+                  const raw =
+                    fillTarget.mode === "subject"
+                      ? fillTarget.tpl.subject
+                      : fillTarget.tpl.body;
+                  const filled = fillTemplateVariables(raw, varValues);
                   await recordUsageAndCopy(
-                    fillTarget,
-                    `Subject: ${filledSubject}\n\n${filledBody}`,
-                    "Personalized Template"
+                    fillTarget.tpl,
+                    filled,
+                    fillTarget.mode === "subject" ? "Personalized Subject" : "Personalized Body"
                   );
                   setFillTarget(null);
                 }}
               >
                 <Copy className="h-3.5 w-3.5" />
-                Copy Subject + Body
+                Copy {fillTarget.mode === "subject" ? "Subject" : "Body"}
               </Button>
             </div>
           </div>

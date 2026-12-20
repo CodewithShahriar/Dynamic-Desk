@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const scope = body.scope as "emails" | "all";
+  const scope = body.scope as "emails" | "leads" | "all";
   const confirmText = String(body.confirmText || "").trim();
 
   if (confirmText !== "RESET") {
@@ -22,8 +22,17 @@ export async function POST(request: Request) {
     );
   }
 
-  if (scope !== "emails" && scope !== "all") {
+  if (scope !== "emails" && scope !== "leads" && scope !== "all") {
     return NextResponse.json({ error: "Invalid reset scope." }, { status: 400 });
+  }
+
+  if (scope === "leads") {
+    const { error: leadsErr } = await supabase
+      .from("leads")
+      .delete()
+      .eq("user_id", user.id);
+    if (leadsErr) return NextResponse.json({ error: leadsErr.message }, { status: 400 });
+    return NextResponse.json({ ok: true, scope: "leads" });
   }
 
   if (scope === "emails") {

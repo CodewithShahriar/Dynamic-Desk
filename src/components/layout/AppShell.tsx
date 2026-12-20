@@ -19,6 +19,7 @@ import {
   Upload,
   RotateCcw,
   AlertTriangle,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -31,6 +32,7 @@ import { useToast } from "@/components/ui/toast";
 const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard, color: "text-yellow-400" },
   { href: "/emails", label: "Email Vault", icon: Mail, color: "text-amber-400" },
+  { href: "/hr-emails", label: "HR Emails", icon: Inbox, color: "text-cyan-400" },
   { href: "/leads", label: "Leads", icon: Users, color: "text-emerald-400" },
   { href: "/templates", label: "Templates", icon: FileText, color: "text-sky-400" },
   { href: "/social", label: "Social", icon: CalendarDays, color: "text-pink-400" },
@@ -423,7 +425,7 @@ export function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md grid grid-cols-6 px-1 py-1">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md grid grid-cols-7 px-1 py-1">
         {NAV_ITEMS.map((item) => {
           const active =
             item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);

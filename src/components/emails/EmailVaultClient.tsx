@@ -1218,12 +1218,13 @@ export function EmailVaultClient({
                   <table className="w-full table-fixed text-left text-xs">
                     <thead className="border-b border-zinc-800/80 bg-zinc-950/50 text-zinc-400">
                       <tr>
-                        <th className="w-[29%] px-4 py-2.5 font-medium">Email ID &amp; Sender</th>
-                        <th className="w-[17%] px-3 py-2.5 font-medium">Credentials</th>
-                        <th className="w-[10%] px-3 py-2.5 font-medium">Master Fwd</th>
-                        <th className="w-[16%] px-3 py-2.5 font-medium">Warm-up / Age</th>
-                        <th className="w-[12%] px-3 py-2.5 font-medium">Health</th>
-                        <th className="w-[16%] px-3 py-2.5 font-medium text-right">Actions</th>
+                        <th className="w-[12%] px-3 py-2.5 font-medium">Sender</th>
+                        <th className="w-[26%] px-3 py-2.5 font-medium">Email ID</th>
+                        <th className="w-[15%] px-3 py-2.5 font-medium">Credentials</th>
+                        <th className="w-[9%] px-3 py-2.5 font-medium">Master Fwd</th>
+                        <th className="w-[14%] px-3 py-2.5 font-medium">Warm-up / Age</th>
+                        <th className="w-[9%] px-3 py-2.5 font-medium">Health</th>
+                        <th className="w-[15%] px-3 py-2.5 font-medium text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800/60">
@@ -1244,15 +1245,6 @@ export function EmailVaultClient({
                         return (
                           <tr
                             key={acc.id}
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData("text/plain", acc.id);
-                              setDraggingId(acc.id);
-                            }}
-                            onDragEnd={() => {
-                              setDraggingId(null);
-                              setDragOverBatchId(null);
-                            }}
                             style={{
                               backgroundColor:
                                 !doneForToday && !isDisabled
@@ -1266,49 +1258,62 @@ export function EmailVaultClient({
                               draggingId === acc.id && "opacity-40"
                             )}
                           >
-                            <td className="px-4 py-3">
-                              <div className="flex items-start gap-2">
+                            <td className="px-3 py-3">
+                              <div className="flex items-center gap-2 min-w-0">
                                 <span
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.setData("text/plain", acc.id);
+                                    setDraggingId(acc.id);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggingId(null);
+                                    setDragOverBatchId(null);
+                                  }}
                                   title="Drag to move to another batch"
-                                  className="mt-1.5 text-zinc-600 hover:text-zinc-300 cursor-grab active:cursor-grabbing shrink-0"
+                                  className="text-zinc-600 hover:text-zinc-300 cursor-grab active:cursor-grabbing shrink-0"
                                 >
                                   <GripVertical className="h-4 w-4" />
                                 </span>
-                                <div>
-                                  <div
-                                    className={cn(
-                                      "inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 transition-colors",
-                                      isCopiedRecently
-                                        ? "border-rose-500/60 bg-rose-500/20"
-                                        : "border-yellow-400/25 bg-yellow-400/10"
-                                    )}
-                                  >
-                                    <span
-                                      className={cn(
-                                        "font-mono text-[13px] font-semibold",
-                                        isCopiedRecently ? "text-rose-200" : "text-yellow-200"
-                                      )}
-                                    >
-                                      {acc.email_address}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyEmail(acc.id, acc.email_address)}
-                                      title="Copy email"
-                                      className={cn(
-                                        "cursor-pointer",
-                                        isCopiedRecently
-                                          ? "text-rose-300 hover:text-white"
-                                          : "text-yellow-300/70 hover:text-white"
-                                      )}
-                                    >
-                                      <Copy className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                  <div className="mt-1 text-[11px] text-zinc-400 pl-0.5">
-                                    {acc.name}
-                                  </div>
-                                </div>
+                                <span
+                                  title={acc.name}
+                                  className="truncate text-xs font-medium text-zinc-200 select-text"
+                                >
+                                  {acc.name}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-3">
+                              <div
+                                className={cn(
+                                  "flex w-68 max-w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition-colors min-w-0",
+                                  isCopiedRecently
+                                    ? "border-rose-500/60 bg-rose-500/20"
+                                    : "border-yellow-400/25 bg-yellow-400/10"
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "font-mono text-[13px] font-semibold truncate select-text",
+                                    isCopiedRecently ? "text-rose-200" : "text-yellow-200"
+                                  )}
+                                >
+                                  {acc.email_address}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyEmail(acc.id, acc.email_address)}
+                                  title="Copy email"
+                                  className={cn(
+                                    "shrink-0 cursor-pointer",
+                                    isCopiedRecently
+                                      ? "text-rose-300 hover:text-white"
+                                      : "text-yellow-300/70 hover:text-white"
+                                  )}
+                                >
+                                  <Copy className="h-3.5 w-3.5" />
+                                </button>
                               </div>
                             </td>
 
