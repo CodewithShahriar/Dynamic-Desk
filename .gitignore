@@ -30,10 +30,9 @@ yarn-error.log*
 
 # env files
 .env*
-!.env.example
 
-# database schema (keep local only)
-supabase/schema.sql
+# local database scripts
+supabase/
 
 # vercel
 .vercel

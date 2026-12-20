@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Mail,
   Flame,
@@ -15,7 +14,6 @@ import {
   StickyNote,
   ArrowUpRight,
   CheckCircle2,
-  Sparkles,
   CalendarCheck,
 } from "lucide-react";
 import {
@@ -32,7 +30,6 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
 import { formatShortDate } from "@/lib/utils";
 
 export interface DailyChartPoint {
@@ -108,35 +105,6 @@ export interface OverviewData {
 }
 
 export function OverviewClient({ data }: { data: OverviewData }) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [seeding, setSeeding] = React.useState(false);
-
-  const handleLoadDemo = async () => {
-    setSeeding(true);
-    try {
-      const res = await fetch("/api/seed", { method: "POST" });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to load demo data");
-      }
-      toast({
-        title: "Demo data loaded",
-        description: "Sample batches, emails, leads, templates, posts, and notes added.",
-        type: "success",
-      });
-      router.refresh();
-    } catch (err) {
-      toast({
-        title: "Could not load demo data",
-        description: err instanceof Error ? err.message : "Error",
-        type: "error",
-      });
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   const capacityPct =
     data.totalCapacity > 0
       ? Math.min(100, Math.round((data.sentToday / data.totalCapacity) * 100))
@@ -183,36 +151,6 @@ export function OverviewClient({ data }: { data: OverviewData }) {
           </Link>
         </div>
       </div>
-
-      {/* Onboarding Banner if empty */}
-      {data.totalAccounts === 0 && (
-        <Card className="border-yellow-400/30 bg-yellow-950/15">
-          <CardContent className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-yellow-400/20 p-2.5 text-yellow-400 shrink-0">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-100">
-                  Welcome to Dynamic Desk
-                </h2>
-                <p className="mt-1 text-xs text-zinc-400 max-w-xl">
-                  Start by creating your first Email Batch (groups of 10) and importing or adding your
-                  outreach accounts in the Email Vault.
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Button size="sm" variant="secondary" onClick={handleLoadDemo} disabled={seeding}>
-                {seeding ? "Loading..." : "Load Demo Data"}
-              </Button>
-              <Link href="/emails?action=new">
-                <Button size="sm">Get Started</Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4">

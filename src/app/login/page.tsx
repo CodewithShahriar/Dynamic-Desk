@@ -127,7 +127,7 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-6 text-center text-xs text-zinc-500">
-          Protected by Supabase Auth &amp; Row Level Security
+          Private Invite-Only Workspace
         </p>
       </div>
     </div>
