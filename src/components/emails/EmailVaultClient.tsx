@@ -34,7 +34,7 @@ import { getBatchFollowUpState, parseBatchCycle } from "@/lib/batch-cycle";
 import type { EmailAccountView, EmailBatch, HealthStatus, WarmupStage } from "@/types/database";
 
 const BATCH_COLORS = [
-  "#6366f1", // Indigo
+  "#facc15", // Yellow
   "#10b981", // Emerald
   "#f59e0b", // Amber
   "#ec4899", // Pink
@@ -914,7 +914,7 @@ export function EmailVaultClient({
           className={cn(
             "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
             selectedBatchId === "all" && !responsesOnly && !followUpsOnly
-              ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300"
+              ? "border-yellow-400/50 bg-yellow-400/15 text-yellow-300"
               : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
           )}
         >
@@ -1054,7 +1054,7 @@ export function EmailVaultClient({
                 }}
                 className={cn(
                   "rounded-2xl border border-zinc-800/80 overflow-hidden bg-zinc-900/40 transition-all",
-                  dragOverBatchId === group.id && "ring-2 ring-indigo-500/80 bg-indigo-950/20"
+                  dragOverBatchId === group.id && "ring-2 ring-yellow-400/80 bg-yellow-950/20"
                 )}
                 style={{ borderLeftWidth: "4px", borderLeftColor: group.color }}
               >
@@ -1198,7 +1198,7 @@ export function EmailVaultClient({
                               ? "Follow-up due today — new outreach locked"
                               : "Log +1 sent for this batch"
                           }
-                          className="inline-flex h-9 px-3 sm:h-8 items-center gap-1 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-500 active:scale-95 disabled:opacity-40 transition-all cursor-pointer shadow-sm"
+                          className="inline-flex h-9 px-3 sm:h-8 items-center gap-1 rounded-lg bg-yellow-400 text-xs font-semibold text-zinc-950 hover:bg-yellow-300 active:scale-95 disabled:opacity-40 transition-all cursor-pointer shadow-sm"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>1</span>
@@ -1269,13 +1269,13 @@ export function EmailVaultClient({
                                       "inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 transition-colors",
                                       isCopiedRecently
                                         ? "border-rose-500/60 bg-rose-500/20"
-                                        : "border-indigo-500/25 bg-indigo-500/10"
+                                        : "border-yellow-400/25 bg-yellow-400/10"
                                     )}
                                   >
                                     <span
                                       className={cn(
                                         "font-mono text-[13px] font-semibold",
-                                        isCopiedRecently ? "text-rose-200" : "text-indigo-200"
+                                        isCopiedRecently ? "text-rose-200" : "text-yellow-200"
                                       )}
                                     >
                                       {acc.email_address}
@@ -1288,7 +1288,7 @@ export function EmailVaultClient({
                                         "cursor-pointer",
                                         isCopiedRecently
                                           ? "text-rose-300 hover:text-white"
-                                          : "text-indigo-300/70 hover:text-white"
+                                          : "text-yellow-300/70 hover:text-white"
                                       )}
                                     >
                                       <Copy className="h-3.5 w-3.5" />
@@ -1600,13 +1600,13 @@ export function EmailVaultClient({
                                 "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 max-w-full transition-colors",
                                 isCopiedRecently
                                   ? "border-rose-500/60 bg-rose-500/20"
-                                  : "border-indigo-500/25 bg-indigo-500/10"
+                                  : "border-yellow-400/25 bg-yellow-400/10"
                               )}
                             >
                               <span
                                 className={cn(
                                   "text-xs font-semibold font-mono truncate",
-                                  isCopiedRecently ? "text-rose-200" : "text-indigo-200"
+                                  isCopiedRecently ? "text-rose-200" : "text-yellow-200"
                                 )}
                               >
                                 {acc.email_address}
@@ -1616,7 +1616,7 @@ export function EmailVaultClient({
                                 onClick={() => handleCopyEmail(acc.id, acc.email_address)}
                                 className={cn(
                                   "shrink-0",
-                                  isCopiedRecently ? "text-rose-300" : "text-indigo-300"
+                                  isCopiedRecently ? "text-rose-300" : "text-yellow-300"
                                 )}
                               >
                                 <Copy className="h-3.5 w-3.5" />

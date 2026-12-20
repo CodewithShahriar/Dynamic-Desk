@@ -152,7 +152,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-2.5">
-                      <item.icon className="h-4 w-4 text-indigo-400" />
+                      <item.icon className="h-4 w-4 text-yellow-400" />
                       {item.label}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 text-zinc-600" />

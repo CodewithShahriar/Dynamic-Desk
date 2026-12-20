@@ -163,10 +163,10 @@ export function OverviewClient({ data }: { data: OverviewData }) {
 
       {/* Onboarding Banner if empty */}
       {data.totalAccounts === 0 && (
-        <Card className="border-indigo-500/30 bg-indigo-950/20">
+        <Card className="border-yellow-400/30 bg-yellow-950/15">
           <CardContent className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-indigo-500/20 p-2.5 text-indigo-400 shrink-0">
+              <div className="rounded-xl bg-yellow-400/20 p-2.5 text-yellow-400 shrink-0">
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
@@ -194,11 +194,11 @@ export function OverviewClient({ data }: { data: OverviewData }) {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4">
         <Link href="/emails" className="block">
-          <Card className="h-full hover:border-indigo-500/40 transition-colors">
+          <Card className="h-full hover:border-yellow-400/40 transition-colors">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-400">Total Emails</span>
-                <Mail className="h-4 w-4 text-indigo-400" />
+                <Mail className="h-4 w-4 text-yellow-400" />
               </div>
               <div className="mt-2 text-2xl font-bold text-zinc-100">{data.totalAccounts}</div>
               <p className="mt-2 text-[11px] text-zinc-500">
@@ -212,7 +212,7 @@ export function OverviewClient({ data }: { data: OverviewData }) {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-zinc-400">Emails Sent Today</span>
-              <Mail className="h-4 w-4 text-indigo-400" />
+              <Mail className="h-4 w-4 text-yellow-400" />
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-bold text-zinc-100">{data.sentToday}</span>
@@ -220,7 +220,7 @@ export function OverviewClient({ data }: { data: OverviewData }) {
             </div>
             <div className="mt-3 h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
               <div
-                className="h-full rounded-full bg-indigo-500 transition-all duration-300"
+                className="h-full rounded-full bg-yellow-400 transition-all duration-300"
                 style={{ width: `${capacityPct}%` }}
               />
             </div>
@@ -325,8 +325,8 @@ export function OverviewClient({ data }: { data: OverviewData }) {
                 <AreaChart data={data.chartData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="sentGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#facc15" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#facc15" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
@@ -357,7 +357,7 @@ export function OverviewClient({ data }: { data: OverviewData }) {
                     type="monotone"
                     dataKey="sent"
                     name="Emails Sent"
-                    stroke="#6366f1"
+                    stroke="#facc15"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#sentGradient)"

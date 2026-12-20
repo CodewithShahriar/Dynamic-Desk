@@ -12,7 +12,7 @@ export function Badge({ className, variant = "default", ...props }: BadgeProps) 
     warning: "bg-amber-500/15 text-amber-300 border-amber-500/30",
     danger: "bg-rose-500/15 text-rose-300 border-rose-500/30",
     info: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-    purple: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    purple: "bg-yellow-400/15 text-yellow-300 border-yellow-400/30",
     outline: "bg-transparent text-zinc-300 border-zinc-700",
   };
 

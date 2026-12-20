@@ -305,7 +305,7 @@ export function NotesClient({
                 className={cn(
                   "shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-colors",
                   categoryFilter === cat
-                    ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300"
+                    ? "border-yellow-400/50 bg-yellow-400/15 text-yellow-300"
                     : "border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200"
                 )}
               >
@@ -329,7 +329,7 @@ export function NotesClient({
                   className={cn(
                     "w-full text-left rounded-xl border p-3 transition-colors cursor-pointer",
                     n.id === selectedId
-                      ? "border-indigo-500/40 bg-indigo-950/25"
+                      ? "border-yellow-400/40 bg-yellow-950/20"
                       : "border-zinc-800/60 bg-zinc-950/50 hover:border-zinc-700"
                   )}
                 >

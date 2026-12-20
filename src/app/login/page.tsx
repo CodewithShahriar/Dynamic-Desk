@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { Layers, Lock, Mail, ArrowRight, Loader2 } from "lucide-react";
+import { Lock, Mail, ArrowRight, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -54,13 +54,15 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-zinc-950 px-4 py-12 relative overflow-hidden">
       {/* Subtle radial glow */}
-      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-96 w-96 rounded-full bg-indigo-600/15 blur-3xl" />
+      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-96 w-96 rounded-full bg-yellow-400/15 blur-3xl" />
 
       <div className="w-full max-w-md relative z-10">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 shadow-lg shadow-indigo-950/50">
-            <Layers className="h-6 w-6" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Dynamic Desk"
+            className="mx-auto mb-4 h-14 w-14 rounded-full object-cover shadow-lg shadow-yellow-950/40"
+          />
           <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Dynamic Desk</h1>
           <p className="mt-1.5 text-sm text-zinc-400">
             Dynamic BPO Workspace — Cold Email &amp; Social Ops

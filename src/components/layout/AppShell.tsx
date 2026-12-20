@@ -12,7 +12,6 @@ import {
   StickyNote,
   Search,
   LogOut,
-  Layers,
   Menu,
   X,
 } from "lucide-react";
@@ -64,9 +63,11 @@ export function AppShell({
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 md:left-0 border-r border-zinc-800/80 bg-zinc-950/95 z-30">
         <div className="flex h-16 items-center gap-3 px-5 border-b border-zinc-800/80">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
-            <Layers className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Dynamic Desk"
+            className="h-9 w-9 rounded-full object-cover shrink-0 shadow-sm"
+          />
           <div>
             <p className="text-sm font-semibold tracking-tight text-zinc-100">Dynamic Desk</p>
             <p className="text-[11px] text-zinc-500">Dynamic BPO Ops</p>
@@ -100,11 +101,11 @@ export function AppShell({
                 className={cn(
                   "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
                   active
-                    ? "bg-indigo-600/15 text-indigo-300 border border-indigo-500/25"
+                    ? "bg-yellow-400/15 text-yellow-300 border border-yellow-400/30"
                     : "text-zinc-400 hover:bg-zinc-900/80 hover:text-zinc-100 border border-transparent"
                 )}
               >
-                <item.icon className={cn("h-4 w-4", active ? "text-indigo-400" : "text-zinc-500")} />
+                <item.icon className={cn("h-4 w-4", active ? "text-yellow-400" : "text-zinc-500")} />
                 {item.label}
               </Link>
             );
@@ -136,9 +137,11 @@ export function AppShell({
         {/* Sticky Top Header (Mobile + Desktop) */}
         <header className="sticky top-0 z-20 flex h-14 md:h-16 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-4 md:px-6">
           <div className="flex items-center gap-2.5 md:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
-              <Layers className="h-4 w-4" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="Dynamic Desk"
+              className="h-8 w-8 rounded-full object-cover shrink-0"
+            />
             <span className="text-sm font-semibold text-zinc-100">Dynamic Desk</span>
           </div>
 
@@ -183,7 +186,7 @@ export function AppShell({
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
                     "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium",
-                    active ? "bg-indigo-600/15 text-indigo-300" : "text-zinc-400"
+                    active ? "bg-yellow-400/15 text-yellow-300" : "text-zinc-400"
                   )}
                 >
                   <item.icon className="h-4 w-4" />
@@ -219,7 +222,7 @@ export function AppShell({
               href={item.href}
               className={cn(
                 "flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[48px] rounded-lg text-[10px] font-medium transition-colors",
-                active ? "text-indigo-400" : "text-zinc-500 hover:text-zinc-300"
+                active ? "text-yellow-400" : "text-zinc-500 hover:text-zinc-300"
               )}
             >
               <item.icon className="h-4 w-4" />

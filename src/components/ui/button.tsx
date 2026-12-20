@@ -12,7 +12,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "primary", size = "md", type = "button", ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
       primary:
-        "bg-indigo-600 text-white hover:bg-indigo-500 active:bg-indigo-700 shadow-sm shadow-indigo-950/50 border border-indigo-500/40",
+        "bg-yellow-400 text-zinc-950 font-semibold hover:bg-yellow-300 active:bg-yellow-500 shadow-sm shadow-yellow-950/30 border border-yellow-300/60",
       secondary:
         "bg-zinc-800/90 text-zinc-100 hover:bg-zinc-700/90 border border-zinc-700/70",
       outline:
@@ -35,7 +35,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          "inline-flex items-center justify-center font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none",
+          "inline-flex items-center justify-center font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/70 disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none",
           variants[variant],
           sizes[size],
           className

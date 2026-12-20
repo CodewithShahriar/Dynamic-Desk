@@ -309,7 +309,7 @@ export function SocialPlannerClient({
             onClick={() => setTab("posts")}
             className={cn(
               "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              tab === "posts" ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-zinc-200"
+              tab === "posts" ? "bg-yellow-400 text-zinc-950 font-semibold" : "text-zinc-400 hover:text-zinc-200"
             )}
           >
             Weekly Post Bank ({posts.length})
@@ -320,7 +320,7 @@ export function SocialPlannerClient({
             className={cn(
               "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
               tab === "calendar"
-                ? "bg-indigo-600 text-white"
+                ? "bg-yellow-400 text-zinc-950 font-semibold"
                 : "text-zinc-400 hover:text-zinc-200"
             )}
           >
@@ -555,7 +555,7 @@ export function SocialPlannerClient({
                       <span
                         className={cn(
                           "inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
-                          isToday ? "bg-indigo-600 text-white" : "text-zinc-400"
+                          isToday ? "bg-yellow-400 text-zinc-950 font-bold" : "text-zinc-400"
                         )}
                       >
                         {cell.day}
