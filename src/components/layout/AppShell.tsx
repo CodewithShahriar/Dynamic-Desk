@@ -62,7 +62,7 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-zinc-800/80 bg-zinc-950/95 z-30">
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 md:left-0 border-r border-zinc-800/80 bg-zinc-950/95 z-30">
         <div className="flex h-16 items-center gap-3 px-5 border-b border-zinc-800/80">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
             <Layers className="h-5 w-5" />
@@ -132,7 +132,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 md:pl-64 flex flex-col min-h-screen">
+      <div className="flex-1 md:pl-64 flex flex-col min-h-screen min-w-0">
         {/* Sticky Top Header (Mobile + Desktop) */}
         <header className="sticky top-0 z-20 flex h-14 md:h-16 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-4 md:px-6">
           <div className="flex items-center gap-2.5 md:hidden">
