@@ -18,6 +18,7 @@ import {
   X,
   Upload,
   RotateCcw,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -44,7 +45,7 @@ interface BrandingSettings {
 
 const DEFAULT_BRANDING: BrandingSettings = {
   title: "Dynamic Desk",
-  subtitle: "Dynamic BPO Ops",
+  subtitle: "Cold Email & Social Ops",
   iconUrl: "",
 };
 
@@ -69,6 +70,10 @@ export function AppShell({
   const [draftSubtitle, setDraftSubtitle] = React.useState(DEFAULT_BRANDING.subtitle);
   const [draftIconUrl, setDraftIconUrl] = React.useState(DEFAULT_BRANDING.iconUrl);
   const iconFileRef = React.useRef<HTMLInputElement>(null);
+
+  const [resetScope, setResetScope] = React.useState<"emails" | "all" | null>(null);
+  const [resetConfirmText, setResetConfirmText] = React.useState("");
+  const [resetting, setResetting] = React.useState(false);
 
   React.useEffect(() => {
     try {
@@ -164,6 +169,42 @@ export function AppShell({
     }
     setSettingsOpen(false);
     toast({ title: "Restored default icon & title", type: "info" });
+  };
+
+  const handleExecuteReset = async () => {
+    if (!resetScope || resetConfirmText.trim() !== "RESET") return;
+    setResetting(true);
+    try {
+      const res = await fetch("/api/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: resetScope, confirmText: resetConfirmText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Reset failed");
+      }
+      toast({
+        title:
+          resetScope === "emails"
+            ? "Email Vault & Batches cleared"
+            : "Factory Reset completed",
+        description: "All selected workspace data has been removed.",
+        type: "success",
+      });
+      setResetScope(null);
+      setResetConfirmText("");
+      setSettingsOpen(false);
+      window.location.reload();
+    } catch (err) {
+      toast({
+        title: "Reset failed",
+        description: err instanceof Error ? err.message : "Error",
+        type: "error",
+      });
+    } finally {
+      setResetting(false);
+    }
   };
 
   const renderBrandIcon = (sizeClass = "h-9 w-9", iconClass = "h-5 w-5") => {
@@ -405,7 +446,7 @@ export function AppShell({
           <div>
             <Label>Subtitle</Label>
             <Input
-              placeholder="Dynamic BPO Ops"
+              placeholder="Cold Email & Social Ops"
               value={draftSubtitle}
               onChange={(e) => setDraftSubtitle(e.target.value)}
             />
@@ -460,6 +501,84 @@ export function AppShell({
               </Button>
               <Button type="submit">Save Settings</Button>
             </div>
+          </div>
+
+          {/* Danger Zone: Reset Data */}
+          <div className="mt-5 border-t border-zinc-800/80 pt-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-rose-400">
+              <AlertTriangle className="h-4 w-4" />
+              Danger Zone — Reset Data
+            </div>
+            <p className="text-[11px] text-zinc-400">
+              Clear your Email Vault if you uploaded a wrong CSV, or reset all workspace data.
+            </p>
+
+            {!resetScope ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="border-amber-500/40 text-amber-300 hover:bg-amber-500/15"
+                  onClick={() => {
+                    setResetScope("emails");
+                    setResetConfirmText("");
+                  }}
+                >
+                  Reset Email Vault
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setResetScope("all");
+                    setResetConfirmText("");
+                  }}
+                >
+                  Factory Reset (All Data)
+                </Button>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-950/20 p-3 space-y-3">
+                <p className="text-xs text-rose-200">
+                  {resetScope === "emails"
+                    ? "This will permanently delete all Email Accounts, Batches, and Email Health Logs."
+                    : "This will permanently delete ALL Emails, Batches, Leads, Templates, Social Posts, Events, and Notes."}
+                </p>
+                <div>
+                  <Label className="text-rose-300">Type RESET to confirm</Label>
+                  <Input
+                    placeholder="RESET"
+                    value={resetConfirmText}
+                    onChange={(e) => setResetConfirmText(e.target.value)}
+                    className="border-rose-500/40"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setResetScope(null);
+                      setResetConfirmText("");
+                    }}
+                  >
+                    Back
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={resetConfirmText.trim() !== "RESET" || resetting}
+                    onClick={handleExecuteReset}
+                  >
+                    {resetting ? "Resetting..." : "Confirm Reset"}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </form>
       </Modal>
