@@ -75,6 +75,7 @@ export function EmailVaultClient({
   const [editingAccount, setEditingAccount] = React.useState<EmailAccountView | null>(null);
   const [batchModalOpen, setBatchModalOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [batchBusyId, setBatchBusyId] = React.useState<string | null>(null);
 
   // Account Form state
   const [formName, setFormName] = React.useState("");
@@ -296,6 +297,8 @@ export function EmailVaultClient({
     batchId: string,
     action: "increment" | "decrement"
   ) => {
+    if (batchBusyId === batchId) return;
+    setBatchBusyId(batchId);
     try {
       const res = await fetch(`/api/batches/${batchId}`, {
         method: "PATCH",
@@ -314,6 +317,10 @@ export function EmailVaultClient({
             a.id === updated.id ? { ...a, sent_today: updated.sent_today } : a
           )
         );
+        toast({
+          title: action === "increment" ? "Logged +1 email sent" : "Adjusted -1 email",
+          type: "success",
+        });
       }
     } catch (err) {
       toast({
@@ -321,6 +328,8 @@ export function EmailVaultClient({
         description: err instanceof Error ? err.message : "Error",
         type: "error",
       });
+    } finally {
+      setBatchBusyId(null);
     }
   };
 
@@ -705,42 +714,54 @@ export function EmailVaultClient({
                     </div>
                   </div>
 
-                  {/* Batch Daily Usage Counter (+1 / -1 at Batch level only) */}
-                  <div className="flex flex-wrap items-center gap-3">
+                  {/* Batch Daily Usage Counter (Segmented Control + Progress) */}
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-4">
+                    <div className="flex items-center gap-3">
+                      <div>
+                        <p className="text-[11px] font-medium text-zinc-400">
+                          Batch Used Today
+                        </p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="font-mono text-xs font-bold text-zinc-100">
+                            {group.sentToday} / {group.dailyCap}
+                          </span>
+                          <span className="text-[11px] text-zinc-400">({batchPct}%)</span>
+                        </div>
+                      </div>
+                      <div className="w-20 sm:w-28 h-2 rounded-full bg-zinc-950/80 overflow-hidden border border-zinc-800">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${batchPct}%`, backgroundColor: group.color }}
+                        />
+                      </div>
+                    </div>
+
                     {group.id !== "__unassigned__" && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="inline-flex items-center rounded-xl border border-zinc-700/80 bg-zinc-950/90 p-1 shadow-inner">
                         <button
                           type="button"
-                          disabled={group.sentToday <= 0}
+                          disabled={group.sentToday <= 0 || batchBusyId === group.id}
                           onClick={() => handleBatchCounter(group.id, "decrement")}
-                          title="Decrease batch counter"
-                          className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950/80 text-zinc-200 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+                          title="Decrease batch counter by 1"
+                          className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white active:scale-95 disabled:opacity-35 transition-all cursor-pointer"
                         >
-                          <Minus className="h-4 w-4" />
+                          <Minus className="h-3.5 w-3.5" />
                         </button>
+                        <span className="px-2.5 font-mono text-xs font-semibold text-zinc-200 select-none">
+                          {batchBusyId === group.id ? "..." : group.sentToday}
+                        </span>
                         <button
                           type="button"
+                          disabled={batchBusyId === group.id}
                           onClick={() => handleBatchCounter(group.id, "increment")}
                           title="Log +1 sent for this batch"
-                          className="inline-flex h-10 px-3 sm:h-9 items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-600/25 text-xs font-semibold text-indigo-200 hover:bg-indigo-600/40 cursor-pointer"
+                          className="inline-flex h-9 px-3 sm:h-8 items-center gap-1 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-500 active:scale-95 disabled:opacity-50 transition-all cursor-pointer shadow-sm"
                         >
                           <Plus className="h-3.5 w-3.5" />
-                          +1 Batch
+                          <span>1</span>
                         </button>
                       </div>
                     )}
-                    <div className="text-right">
-                      <p className="text-[11px] text-zinc-400">Batch Used Today</p>
-                      <p className="font-mono text-xs font-bold text-zinc-100">
-                        {group.sentToday} / {group.dailyCap} sent ({batchPct}%)
-                      </p>
-                    </div>
-                    <div className="w-20 sm:w-24 h-2 rounded-full bg-zinc-950/80 overflow-hidden border border-zinc-800">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${batchPct}%`, backgroundColor: group.color }}
-                      />
-                    </div>
                   </div>
                 </div>
 

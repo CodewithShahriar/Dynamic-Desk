@@ -32,6 +32,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# database schema (keep local only)
+supabase/schema.sql
+
 # vercel
 .vercel
 
