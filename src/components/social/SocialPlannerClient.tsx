@@ -359,7 +359,7 @@ export function SocialPlannerClient({
       {/* POST BANK TAB */}
       {tab === "posts" ? (
         viewMode === "kanban" ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
+          <div className="grid grid-flow-col auto-cols-[minmax(17rem,22rem)] gap-4 overflow-x-auto -mx-4 px-4 pb-2 md:mx-0 md:grid-flow-row md:auto-cols-auto md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-5">
             {PIPELINE_STATUSES.map((colStatus) => {
               const colPosts = posts.filter((p) => p.status === colStatus);
               return (

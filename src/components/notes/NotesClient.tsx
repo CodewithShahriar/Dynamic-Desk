@@ -263,8 +263,8 @@ export function NotesClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-100">
             Notion-Style Notes &amp; SOPs
           </h1>

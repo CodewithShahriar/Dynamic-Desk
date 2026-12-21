@@ -153,7 +153,7 @@ export function OverviewClient({ data }: { data: OverviewData }) {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
         <Link href="/emails" className="block">
           <Card className="h-full hover:border-yellow-400/40 transition-colors">
             <CardContent className="p-4">
@@ -230,7 +230,7 @@ export function OverviewClient({ data }: { data: OverviewData }) {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hidden md:block">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-zinc-400">This Week (Social)</span>

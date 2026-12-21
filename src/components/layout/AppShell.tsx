@@ -419,7 +419,7 @@ export function AppShell({
         )}
 
         {/* Page Body */}
-        <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 w-full">
+        <main className="flex-1 min-w-0 p-4 md:p-6 pb-24 md:pb-8 w-full">
           {children}
         </main>
       </div>
@@ -434,12 +434,12 @@ export function AppShell({
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[48px] rounded-lg text-[10px] font-medium transition-colors",
+                "min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[48px] rounded-lg text-[10px] font-medium transition-colors",
                 active ? "text-yellow-400" : "text-zinc-500 hover:text-zinc-300"
               )}
             >
               <item.icon className="h-4 w-4" />
-              <span className="truncate max-w-[54px]">{item.label.split(" ")[0]}</span>
+              <span className="w-full truncate px-0.5 text-center">{item.label.split(" ")[0]}</span>
             </Link>
           );
         })}
